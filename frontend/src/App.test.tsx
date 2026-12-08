@@ -32,6 +32,7 @@ let writeStatus: number;
 const predictionCalls = vi.fn<typeof fetch>();
 
 beforeEach(() => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
   vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-01T18:00:00Z"));
   window.history.replaceState(null, "", "/");
   localStorage.clear();
@@ -42,7 +43,15 @@ beforeEach(() => {
   writeStatus = 200;
   fetcher
     .mockReset()
-    .mockImplementation(async (input) => footballResponse(input));
+    .mockImplementation(async (input) => {
+      const response = footballResponse(input);
+      if (new URL(String(input)).pathname === "/api/matches" && response.ok) {
+        const body = await response.json();
+        body.items = body.items.map((match: { id: string }) => serverResults[match.id] ? { ...match, status: "FINISHED", homeScore: serverResults[match.id].home, awayScore: serverResults[match.id].away } : match);
+        return Response.json(body);
+      }
+      return response;
+    });
   predictionCalls.mockReset().mockImplementation(async (input, init) => {
     const url = new URL(String(input));
     expect(init?.credentials).toBe("include");
@@ -54,7 +63,7 @@ beforeEach(() => {
           matchId,
           homeScore: score.home,
           awayScore: score.away,
-          result: result ? { homeScore: result.home, awayScore: result.away, points: result.points } : null,
+          result: result ? { ...result, homeScore: result.home, awayScore: result.away } : null,
         };
       })));
     }
@@ -112,147 +121,53 @@ function fill(index: number, home: string, away: string) {
 function saved() {
   return serverPredictions;
 }
-async function report() {
-  return within(await screen.findByRole("region", { name: "Ultima salvare" }));
+async function confirmed(index = 0) {
+  return card(index).findByText("Salvat", { selector: ".prediction-badge" });
 }
 
-describe("prediction validation in the application", () => {
-  it("saves 0 and 99 individually, normalizes leading zeros, and reloads them", async () => {
+describe("prediction autosave in the application", () => {
+  it("normalizes 0 and 99 after confirmation and restores them on reload", async () => {
     const view = await renderRound();
     fill(0, "00", "099");
-    fireEvent.click(
-      card(0).getByRole("button", { name: "Salvează pronosticul" }),
-    );
-    expect((await report()).getByText("Salvate (1)")).toBeTruthy();
+    expect(card(0).getByText("Modificări nesalvate")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("0");
+    await confirmed();
     expect(saved()).toEqual({ [fixtures[0].id]: { home: 0, away: 99 } });
-    expect(
-      (
-        card(0).getByLabelText(
-          `Scor ${fixtures[0].away.name}`,
-        ) as HTMLInputElement
-      ).value,
-    ).toBe("99");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+    expect((card(0).getByLabelText("Scor Sud") as HTMLInputElement).value).toBe("99");
     view.unmount();
     await renderRound();
-    expect(
-      (
-        card(0).getByLabelText(
-          `Scor ${fixtures[0].home.name}`,
-        ) as HTMLInputElement
-      ).value,
-    ).toBe("0");
-    expect(
-      (
-        card(0).getByLabelText(
-          `Scor ${fixtures[0].away.name}`,
-        ) as HTMLInputElement
-      ).value,
-    ).toBe("99");
+    expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).value).toBe("0");
   });
 
-  it.each(["100", "-1", "1.5", "1.0", "1e1", "abc"])(
-    "shows inline errors and rejects individual input %j",
-    async (score) => {
-      await renderRound();
-      fill(0, score, "0");
-      const input = card(0).getByLabelText(`Scor ${fixtures[0].home.name}`);
-      expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(
-        document.getElementById(input.getAttribute("aria-describedby")!),
-      ).toBeTruthy();
-      fireEvent.click(
-        card(0).getByRole("button", { name: "Salvează pronosticul" }),
-      );
-      const result = await report();
-      expect(saved()).toEqual({});
-      expect(result.getByText("Salvate (0)")).toBeTruthy();
-      expect(result.getByText("Respinse (1)")).toBeTruthy();
-      expect(
-        result.getByText(
-          `${fixtures[0].home.name} – ${fixtures[0].away.name}`,
-        ),
-      ).toBeTruthy();
-    },
-  );
-
-  it("shows required errors for an empty individual submission", async () => {
+  it.each(["100", "-1", "1.5", "1.0", "1e1", "abc"])("keeps invalid input %j with inline errors and no writes", async score => {
     await renderRound();
-    fireEvent.click(
-      card(0).getByRole("button", { name: "Salvează pronosticul" }),
-    );
-    await report();
-    expect(card(0).getByText("Gazde: Introdu un scor.")).toBeTruthy();
-    expect(card(0).getByText("Oaspeți: Introdu un scor.")).toBeTruthy();
+    fill(0, score, "0");
+    const input = card(0).getByLabelText("Scor Nord");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(input.getAttribute("aria-describedby")!)).toBeTruthy();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 550)); });
     expect(saved()).toEqual({});
+    expect(card(0).getByText("Modificări nesalvate")).toBeTruthy();
   });
 
-  it("bulk saves valid drafts, names rejected matches, and keeps rejected drafts editable", async () => {
+  it("saves complete matches independently and keeps partial and invalid drafts", async () => {
     await renderRound();
     fill(0, "0", "99");
     fill(1, "100", "1");
     fill(2, "01", "");
-    fireEvent.click(screen.getByRole("button", { name: /Salvează toate/ }));
-    const result = await report();
+    await confirmed();
     expect(saved()).toEqual({ [fixtures[0].id]: { home: 0, away: 99 } });
-    expect(result.getByText("Salvate (1)")).toBeTruthy();
-    expect(result.getByText("Respinse (2)")).toBeTruthy();
-    for (const index of [0, 1, 2])
-      expect(
-        result.getByText(
-          `${fixtures[index].home.name} – ${fixtures[index].away.name}`,
-        ),
-      ).toBeTruthy();
-    expect(card(2).getByText("Oaspeți: Introdu un scor.")).toBeTruthy();
-    expect(
-      (
-        card(1).getByLabelText(
-          `Scor ${fixtures[1].home.name}`,
-        ) as HTMLInputElement
-      ).value,
-    ).toBe("100");
+    expect(screen.queryByRole("button", { name: /Salvează toate/ })).toBeNull();
+    expect((card(1).getByLabelText("Scor Est") as HTMLInputElement).value).toBe("100");
     fill(1, "99", "01");
     fill(2, "01", "0");
-    fireEvent.click(screen.getByRole("button", { name: /Salvează toate/ }));
-    await result.findByText("Salvate (2)");
-    expect(saved()).toEqual({
-      [fixtures[0].id]: { home: 0, away: 99 },
-      [fixtures[1].id]: { home: 99, away: 1 },
-      [fixtures[2].id]: { home: 1, away: 0 },
-    });
-    expect(result.queryByText(/Respinse/)).toBeNull();
+    await confirmed(1);
+    await confirmed(2);
+    expect(Object.keys(saved())).toHaveLength(3);
   });
 
-  it("keeps bulk save available when every attempted draft is invalid", async () => {
-    await renderRound();
-    fill(0, "1e1", "0");
-    expect(
-      (
-        screen.getByRole("button", {
-          name: /Salvează toate/,
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: /Salvează toate/ }));
-    const result = await report();
-    expect(result.getByText("Salvate (0)")).toBeTruthy();
-    expect(result.getByText("Respinse (1)")).toBeTruthy();
-    expect(saved()).toEqual({});
-  });
-
-  it("preserves an existing saved score when its edited draft is rejected", async () => {
-    serverPredictions[fixtures[0].id] = { home: 2, away: 1 };
-    await renderRound();
-    fill(0, "100", "1");
-    fill(1, "0", "99");
-    fireEvent.click(screen.getByRole("button", { name: /Salvează toate/ }));
-    expect((await report()).getByText("Respinse (1)")).toBeTruthy();
-    expect(saved()).toEqual({
-      [fixtures[0].id]: { home: 2, away: 1 },
-      [fixtures[1].id]: { home: 0, away: 99 },
-    });
-  });
-
-  it("reports prediction load errors and lets the user retry", async () => {
+  it("reports prediction load errors and supports retry", async () => {
     loadStatus = 503;
     serverPredictions[fixtures[0].id] = { home: 0, away: 99 };
     await renderRound();
@@ -260,66 +175,94 @@ describe("prediction validation in the application", () => {
     expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).disabled).toBe(true);
     loadStatus = 200;
     fireEvent.click(screen.getByRole("button", { name: "Reîncarcă pronosticurile" }));
-    await card(0).findByRole("button", { name: "Pronostic salvat" });
-    expect((card(0).getByLabelText("Scor Sud") as HTMLInputElement).value).toBe("99");
+    await confirmed();
   });
 
-  it("reports failed writes alongside invalid drafts and keeps both available to retry", async () => {
+  it("retains failed values and retries explicitly", async () => {
     await renderRound();
     writeStatus = 503;
     fill(0, "99", "0");
-    fill(1, "100", "1");
-    fireEvent.click(screen.getByRole("button", { name: /Salvează toate/ }));
-    const result = await report();
-    expect(result.getByText("Salvate (0)")).toBeTruthy();
-    expect(result.getByText("Respinse (2)")).toBeTruthy();
-    expect(result.getByText(/HTTP 503/)).toBeTruthy();
+    expect(await card(0).findByText("Salvarea a eșuat")).toBeTruthy();
     expect(saved()).toEqual({});
     expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).value).toBe("99");
+    writeStatus = 200;
+    fireEvent.click(card(0).getByRole("button", { name: "Reîncearcă" }));
+    await confirmed();
+    expect(saved()[fixtures[0].id]).toEqual({ home: 99, away: 0 });
   });
 
-  it("updates and deletes a saved prediction only after API confirmation", async () => {
+  it("updates and explicitly deletes only after confirmation", async () => {
     serverPredictions[fixtures[0].id] = { home: 2, away: 1 };
     await renderRound();
     fill(0, "4", "3");
-    fireEvent.click(card(0).getByRole("button", { name: "Actualizează pronosticul" }));
-    await card(0).findByRole("button", { name: "Pronostic salvat" });
+    await confirmed();
     expect(saved()[fixtures[0].id]).toEqual({ home: 4, away: 3 });
     const remove = card(0).getByRole("button", { name: "Șterge pronosticul Nord – Sud" });
     writeStatus = 503;
     fireEvent.click(remove);
-    expect((await card(0).findByRole("alert")).textContent).toContain("HTTP 503");
+    expect(await card(0).findByText("Ștergerea a eșuat")).toBeTruthy();
     expect(saved()[fixtures[0].id]).toEqual({ home: 4, away: 3 });
     writeStatus = 200;
-    fireEvent.click(remove);
-    await screen.findByText("Pronosticul a fost șters.");
-    expect(saved()).toEqual({});
+    fireEvent.click(card(0).getByRole("button", { name: "Reîncearcă" }));
+    await waitFor(() => expect(saved()).toEqual({}));
     expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).value).toBe("");
   });
 
-  it("keeps saved scores visible and disables editing and deletion at kickoff", async () => {
+  it("shows confirmed scores without editing at kickoff", async () => {
     vi.mocked(Date.now).mockReturnValue(Date.parse(fixtures[0].kickoff));
     serverPredictions[fixtures[0].id] = { home: 2, away: 1 };
     await renderRound();
-    await card(0).findByRole("button", { name: "Pronostic salvat" });
-    expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).disabled).toBe(true);
-    expect((card(0).getByRole("button", { name: "Șterge pronosticul Nord – Sud" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((card(1).getByRole("button", { name: "Pronosticuri închise" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((card(2).getByLabelText("Scor Atlas") as HTMLInputElement).disabled).toBe(false);
+    expect(await card(0).findByText("Pronosticul tău")).toBeTruthy();
+    expect(card(0).getByText("Pronosticul tău").nextElementSibling?.textContent).toBe("2:1");
+    expect(card(0).getByText("De jucat")).toBeTruthy();
+    expect(card(0).getByText("Pronostic închis")).toBeTruthy();
+    expect(card(0).queryAllByRole("textbox")).toHaveLength(0);
+    expect(card(0).queryAllByRole("button")).toHaveLength(0);
+    expect(card(1).getByText("Nu ai pus un pronostic")).toBeTruthy();
   });
 
-  it("clears account scores and drafts on sign-out and disables guest editing", async () => {
+  it("warns on round, competition, page, history and tab navigation and preserves drafts when cancelled", async () => {
+    await renderRound();
+    fill(0, "2", "");
+    vi.mocked(window.confirm).mockReturnValue(false);
+    fireEvent.change(screen.getByRole("combobox", { name: "Etapă" }), { target: { value: rounds[1].id } });
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Etapă" }).value).toBe(rounds[0].id);
+    fireEvent.click(screen.getByRole("tab", { name: competitions[1].name }));
+    expect(screen.getByRole("tab", { name: competitions[0].name }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("link", { name: "Regulament" }));
+    expect(window.location.pathname).toBe("/");
+    window.history.replaceState(null, "", "/regulament");
+    fireEvent.popState(window);
+    expect(window.location.pathname).toBe("/");
+    expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).value).toBe("2");
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    expect(window.confirm).toHaveBeenCalledTimes(4);
+    vi.mocked(window.confirm).mockReturnValue(true);
+    fireEvent.click(screen.getByRole("link", { name: "Regulament" }));
+    expect(window.location.pathname).toBe("/regulament");
+  });
+
+  it("explains an expired session without claiming a save", async () => {
+    await renderRound();
+    writeStatus = 401;
+    fill(0, "2", "1");
+    expect(await screen.findByText(/Sesiunea a expirat. Modificările/)).toBeTruthy();
+    expect(saved()).toEqual({});
+    expect(screen.queryByText("Salvat", { selector: ".prediction-badge" })).toBeNull();
+    expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it("clears account drafts on confirmed sign-out and disables guest editing", async () => {
     serverPredictions[fixtures[0].id] = { home: 2, away: 1 };
     await renderRound();
     fill(1, "6", "");
     fireEvent.click(screen.getByText(account.displayName).closest("summary")!);
     fireEvent.click(screen.getByRole("button", { name: "Deconectare" }));
     await screen.findByText(/pentru a completa și salva pronosticuri/);
-    for (const [index, name] of [[0, "Nord"], [1, "Est"]] as const) {
-      const input = card(index).getByLabelText(`Scor ${name}`) as HTMLInputElement;
-      expect(input.value).toBe("");
-      expect(input.disabled).toBe(true);
-    }
+    expect((card(1).getByLabelText("Scor Est") as HTMLInputElement).value).toBe("");
+    expect((card(1).getByLabelText("Scor Est") as HTMLInputElement).disabled).toBe(true);
   });
 });
 
@@ -340,21 +283,19 @@ it("shows pending, final and zero-point predictions in the ticket and refreshes 
     [third.id]: { home: 1, away: 1 },
   };
   serverResults = {
-    [first.id]: { home: 0, away: 0, points: 10 },
-    [second.id]: { home: 5, away: 0, points: 0 },
+    [first.id]: { home: 0, away: 0, points: 10, outcomePoints: 5, accuracyBonus: 5, category: "EXACT_SCORE" },
+    [second.id]: { home: 5, away: 0, points: 0, outcomePoints: 0, accuracyBonus: 0, category: "ZERO" },
   };
   await renderRound();
   const ticket = within(screen.getByRole("complementary", { name: "Rezumatul pronosticurilor" }));
-  expect(await ticket.findByText("Scor final 0–0")).toBeTruthy();
-  expect(ticket.getByText("10 puncte", { exact: true })).toBeTruthy();
-  expect(ticket.getByText("Scor final 5–0")).toBeTruthy();
+  expect(await ticket.findByText("10 puncte", { exact: true })).toBeTruthy();
+  expect(ticket.queryByText(/Scor final/)).toBeNull();
   expect(ticket.getByText("0 puncte", { exact: true })).toBeTruthy();
-  expect(ticket.getByText("În așteptare")).toBeTruthy();
+  expect(ticket.getByText("Punctaj în așteptare")).toBeTruthy();
 
-  serverResults[first.id] = { home: 1, away: 1, points: 8 };
+  serverResults[first.id] = { home: 1, away: 1, points: 8, outcomePoints: 5, accuracyBonus: 3, category: "CORRECT_RESULT" };
   fireEvent(window, new Event("focus"));
-  expect(await ticket.findByText("Scor final 1–1")).toBeTruthy();
-  expect(ticket.getByText("8 puncte", { exact: true })).toBeTruthy();
+  expect(await ticket.findByText("8 puncte", { exact: true })).toBeTruthy();
   expect(ticket.queryByText("10 puncte", { exact: true })).toBeNull();
 });
 
@@ -484,10 +425,7 @@ describe("backend schedule integration", () => {
     serverPredictions[matches[5].id] = { home: 2, away: 2 };
     await renderRound();
     fill(0, "01", "0");
-    fireEvent.click(
-      card(0).getByRole("button", { name: "Salvează pronosticul" }),
-    );
-    await report();
+    await confirmed();
     fill(1, "09", "");
     const previous = screen.getByRole<HTMLButtonElement>("button", { name: "Etapa anterioară" });
     const next = screen.getByRole<HTMLButtonElement>("button", { name: "Etapa următoare" });
@@ -504,10 +442,7 @@ describe("backend schedule integration", () => {
     fireEvent.change(final.getByLabelText("Scor Finalista B"), {
       target: { value: "2" },
     });
-    fireEvent.click(
-      final.getByRole("button", { name: "Salvează pronosticul" }),
-    );
-    await final.findByRole("button", { name: "Pronostic salvat" });
+    await final.findByText("Salvat", { selector: ".prediction-badge" });
     expect(next.disabled).toBe(true);
     expect(previous.disabled).toBe(false);
     await screen.findByRole("region", { name: "Etapa 17" });
@@ -516,12 +451,12 @@ describe("backend schedule integration", () => {
       .getByText("Etapa 17", { exact: true })).toBeTruthy();
     fireEvent.click(previous);
     await screen.findByRole("article", { name: "Nord – Sud" });
-    expect(card(0).getByRole("button", { name: "Pronostic salvat" })).toBeTruthy();
+    expect(card(0).getByText("Salvat", { selector: ".prediction-badge" })).toBeTruthy();
     expect(previous.disabled).toBe(true);
     expect(next.disabled).toBe(false);
     fireEvent.click(next);
     const reopenedFinal = within(await screen.findByRole("article", { name: "Finalista A – Finalista B" }));
-    expect(reopenedFinal.getByRole("button", { name: "Pronostic salvat" })).toBeTruthy();
+    expect(reopenedFinal.getByText("Salvat", { selector: ".prediction-badge" })).toBeTruthy();
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Etapă" }).value).toBe(rounds[1].id);
     fireEvent.change(screen.getByRole("combobox", { name: "Etapă" }), { target: { value: rounds[0].id } });
     await screen.findByRole("article", { name: "Nord – Sud" });
@@ -727,10 +662,7 @@ describe("backend schedule integration", () => {
       (card(0).getByLabelText("Scor Nord") as HTMLInputElement).value,
     ).toBe("");
     fill(0, "1", "0");
-    fireEvent.click(
-      card(0).getByRole("button", { name: "Salvează pronosticul" }),
-    );
-    await report();
+    await confirmed();
     expect(localStorage.getItem(legacyKey)).toBe(legacy);
     expect(localStorage.getItem(storageKey)).toBe(oldScores);
     expect(saved()).toEqual({ [matches[0].id]: { home: 1, away: 0 } });

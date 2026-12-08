@@ -55,8 +55,7 @@ public class PublicPredictionService {
         var owner = users.findById(userId).orElseThrow(() -> DomainException.missing("User"));
         boolean revealBeforeDeadline = !owner.isHidePredictionsUntilKickoff() || owner.getId().equals(viewerId);
         var competition = season.getCompetition();
-        var sort = Sort.by("match.round.phase.position", "match.round.number").descending()
-                .and(Sort.by("match.kickoff").descending()).and(Sort.by("id"));
+        var sort = Sort.by("match.kickoff", "match.id").ascending();
         var selected = predictions.findByUserIdAndMatchSeasonIdAndMatchSeasonCompetitionId(
                 userId, season.getId(), competition.getId(), PageRequest.of(pageNumber, size, sort));
         long total;

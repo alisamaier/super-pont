@@ -26,6 +26,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<User> findForUpdateById(UUID id);
 
-    @Query("select u.passwordVersion from User u where u.id = :id and u.emailVerified = true")
+    @Query("select u.passwordVersion from User u where u.id = :id and u.emailVerified = true and u.active = true")
     Optional<Long> findPasswordVersionById(@Param("id") UUID id);
 }

@@ -13,7 +13,11 @@ export function AccountSettingsPage({ user, onProfileSaved, onPasswordChanged }:
     <main className="main-container account-settings-page" id="account-settings">
       <header className="settings-heading"><Settings size={28} aria-hidden="true" /><h1>Setările contului</h1></header>
       <ProfileSettings user={user} onSaved={onProfileSaved} />
-      <PasswordSettings onChanged={onPasswordChanged} />
+      {user.remembered ? <section className="auth-card settings-card" aria-labelledby="password-settings-title">
+        <h2 id="password-settings-title">Schimbă parola</h2>
+        <p>Ai fost conectat prin „Ține-mă minte”. Pentru schimbarea parolei, autentifică-te din nou cu parola.</p>
+        <a className="text-button" href="/login?next=%2Fsetari-cont">Autentifică-te din nou cu parola</a>
+      </section> : <PasswordSettings onChanged={onPasswordChanged} />}
       <PredictionSettings userId={user.id} />
     </main>
   );

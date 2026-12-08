@@ -62,13 +62,15 @@ it("uses the imported current season, keeps round/banner/cards together and save
   expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Etapă" }).value).toBe(rounds[0].id);
   expect(screen.queryByRole("combobox", { name: /sezon/i })).toBeNull();
   expect(article.querySelector(".match-meta")?.textContent).not.toContain("0:0");
-  expect(within(screen.getByRole("article", { name: "FC Botoșani – FC Voluntari" })).getByText("3:3")).toBeTruthy();
+  const finished = screen.getByRole("article", { name: "FC Botoșani – FC Voluntari" });
+  expect(within(finished).getByText("Scor final")).toBeTruthy();
+  expect(finished.querySelector(".official-score")?.textContent).toBe("3:3");
+  expect(finished.querySelector(".match-meta")?.textContent).not.toContain("3:3");
   expect(article.querySelectorAll(".team-badge img")).toHaveLength(0);
   const localTime = new Intl.DateTimeFormat("ro-RO", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(future.kickoff));
   expect(article.querySelector(".match-meta")?.textContent).toContain(localTime);
   fireEvent.change(within(article).getByLabelText("Scor UTA Arad"), { target: { value: "2" } });
   fireEvent.change(within(article).getByLabelText("Scor Univ. Craiova"), { target: { value: "1" } });
-  fireEvent.click(within(article).getByRole("button", { name: "Salvează pronosticul" }));
   await waitFor(() => expect(saved[future.id]).toEqual({ homeScore: 2, awayScore: 1 }));
   fireEvent.change(screen.getByRole("combobox", { name: "Etapă" }), { target: { value: rounds[1].id } });
   await screen.findByRole("article", { name: "U. Cluj – Sepsi Sf. Gheorghe" });

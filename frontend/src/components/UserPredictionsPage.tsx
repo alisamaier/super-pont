@@ -6,6 +6,7 @@ import { badge, matchStatusLabels } from "../lib/fixtures";
 import { TeamBadge } from "./TeamBadge";
 import { LoadError } from "./LoadError";
 import { leaderboardPath } from "../lib/leaderboard";
+import { PredictionPoints } from "./PredictionPoints";
 
 const dateTime = new Intl.DateTimeFormat("ro-RO", { dateStyle: "medium", timeStyle: "short" });
 const load = (key: string, signal: AbortSignal) => {
@@ -49,11 +50,13 @@ export function UserPredictionsPage({
     };
   }, [data, retry]);
 
-  const rounds = new Map<string, PublicPrediction[]>();
+  // Only group consecutive entries: a postponed match can follow a later round.
+  // Preserve the server's chronological order and page boundaries.
+  const rounds: { roundId: string; predictions: PublicPrediction[] }[] = [];
   for (const prediction of data?.predictions.items ?? []) {
-    const group = rounds.get(prediction.roundId) ?? [];
-    group.push(prediction);
-    rounds.set(prediction.roundId, group);
+    const previous = rounds[rounds.length - 1];
+    if (previous?.roundId === prediction.roundId) previous.predictions.push(prediction);
+    else rounds.push({ roundId: prediction.roundId, predictions: [prediction] });
   }
 
   return (
@@ -77,10 +80,10 @@ export function UserPredictionsPage({
         {data.predictions.totalElements === 0 && (
           <p className="empty-state">Niciun pronostic în acest sezon.</p>
         )}
-        {[...rounds.entries()].map(([roundId, predictions]) => {
+        {rounds.map(({ roundId, predictions }) => {
           const round = predictions[0];
           return (
-            <section key={roundId} className="public-round" aria-label={`Etapa ${round.roundNumber} · ${round.phaseName}`}>
+            <section key={`${roundId}/${round.matchId}`} className="public-round" aria-label={`Etapa ${round.roundNumber} · ${round.phaseName}`}>
               <h2>Etapa {round.roundNumber} <small>{round.phaseName}</small></h2>
               <div className="public-predictions-grid">
                 {predictions.map((prediction) => (
@@ -99,15 +102,17 @@ export function UserPredictionsPage({
                       <p className="public-hidden">Disponibil după începerea meciului</p>
                     ) : (
                       <>
-                        <p className="public-score">Pronostic <strong>
-                          {prediction.predictedScore.home}–{prediction.predictedScore.away}
-                        </strong></p>
-                        {prediction.result === null ? <p className="public-evaluation">În așteptare</p> : (
+                        {prediction.result !== null && (
                           <div className="public-evaluation">
                             <span>Scor final {prediction.result.homeScore}–{prediction.result.awayScore}</span>
-                            <strong>{prediction.result.points} {prediction.result.points === 1 ? "punct" : "puncte"}</strong>
                           </div>
                         )}
+                        <div className="public-prediction-line">
+                          <p className="public-score">Pronostic <strong>
+                            {prediction.predictedScore.home}–{prediction.predictedScore.away}
+                          </strong></p>
+                          <PredictionPoints result={prediction.result} finished={prediction.status === "FINISHED"} />
+                        </div>
                       </>
                     )}
                   </article>

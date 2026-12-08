@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import ro.superpont.auth.model.PasswordResetToken;
 import ro.superpont.auth.repository.PasswordResetTokenRepository;
 import ro.superpont.auth.repository.UserRepository;
+import ro.superpont.auth.repository.PersistentLoginRepository;
 import ro.superpont.auth.security.AuthRateLimiter;
 import ro.superpont.auth.validation.EmailAddress;
 import ro.superpont.common.DomainException;
@@ -30,15 +31,17 @@ public class PasswordResetService {
     private final AuthRateLimiter limits;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
+    private final PersistentLoginRepository persistentTokens;
 
     public PasswordResetService(UserRepository users, PasswordResetTokenRepository tokens, PasswordEncoder passwords,
-            PasswordResetEmailSender mail, AuthRateLimiter limits, Clock clock) {
+            PasswordResetEmailSender mail, AuthRateLimiter limits, Clock clock, PersistentLoginRepository persistentTokens) {
         this.users = users;
         this.tokens = tokens;
         this.passwords = passwords;
         this.mail = mail;
         this.limits = limits;
         this.clock = clock;
+        this.persistentTokens = persistentTokens;
     }
 
     @Transactional
@@ -82,6 +85,7 @@ public class PasswordResetService {
         var now = clock.instant();
         if (!reset.usableAt(now)) throw invalid();
         user.changePassword(encoded); // Persisted password version revokes sessions on every app instance.
+        persistentTokens.revokeAll(user.getId(), now);
         tokens.consumeAll(userId, now);
     }
 

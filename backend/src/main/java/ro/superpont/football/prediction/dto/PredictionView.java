@@ -18,5 +18,8 @@ public record PredictionView(
                 result);
     }
 
-    public record Result(int homeScore, int awayScore, int points) {}
+    public enum Category { EXACT_SCORE, CORRECT_RESULT, PRECISION_BONUS, ZERO }
+
+    public record Result(int homeScore, int awayScore, int points,
+                         int outcomePoints, int accuracyBonus, Category category) {}
 }

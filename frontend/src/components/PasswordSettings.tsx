@@ -72,6 +72,7 @@ export function PasswordSettings({ onChanged }: { onChanged: () => void }) {
       </form>
       {saving && <p className="settings-feedback" role="status">Se schimbă parola…</p>}
       {error && <p className="auth-error" role="alert">{error}</p>}
+      {error.includes("Autentifică-te din nou cu parola") && <a className="text-button" href="/login?next=%2Fsetari-cont">Autentifică-te din nou cu parola</a>}
     </section>
   );
 }

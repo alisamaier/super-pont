@@ -16,6 +16,8 @@ import ro.superpont.auth.dto.PasswordChangeRequest;
 import ro.superpont.auth.dto.ProfileRequest;
 import ro.superpont.auth.dto.UserView;
 import ro.superpont.auth.repository.UserRepository;
+import ro.superpont.auth.repository.PersistentLoginRepository;
+import java.time.Clock;
 import ro.superpont.common.DomainException;
 
 @Service
@@ -24,11 +26,16 @@ public class AccountSettingsService {
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final TransactionTemplate transactions;
+    private final PersistentLoginRepository persistentTokens;
+    private final Clock clock;
 
-    public AccountSettingsService(UserRepository users, PasswordEncoder passwords, TransactionTemplate transactions) {
+    public AccountSettingsService(UserRepository users, PasswordEncoder passwords, TransactionTemplate transactions,
+            PersistentLoginRepository persistentTokens, Clock clock) {
         this.users = users;
         this.passwords = passwords;
         this.transactions = transactions;
+        this.persistentTokens = persistentTokens;
+        this.clock = clock;
     }
 
     public AccountSettings current(UUID userId) {
@@ -79,5 +86,6 @@ public class AccountSettingsService {
             throw DomainException.invalid("Current password is incorrect");
         }
         user.changePassword(passwords.encode(request.newPassword()));
+        persistentTokens.revokeAll(userId, clock.instant());
     }
 }

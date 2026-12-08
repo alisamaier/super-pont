@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -18,9 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { useFootballSchedule } from "./hooks/useFootballSchedule";
-import { predictionError, usePredictions } from "./hooks/usePredictions";
+import { usePredictions } from "./hooks/usePredictions";
 import { fixtureDays, matchdayLabel } from "./lib/fixtures";
-import { pendingDrafts, type SaveResult } from "./lib/predictions";
 import { loginReturnPath, userPredictionsRoute } from "./lib/navigation";
 import { isUuid } from "./lib/uuid";
 import { MatchCard } from "./components/MatchCard";
@@ -28,9 +27,7 @@ import { LeaderboardPage } from "./components/LeaderboardPage";
 import { RulesPage } from "./components/RulesPage";
 import { UserPredictionsPage } from "./components/UserPredictionsPage";
 import { PredictionSummary } from "./components/PredictionSummary";
-import { SaveReport } from "./components/SaveReport";
 import { CompetitionTabs } from "./components/CompetitionTabs";
-import type { ScoreDraft } from "./types";
 import { authErrorMessage, getCurrentUser, logout, onSessionExpired, type AuthUser } from "./api/auth";
 import { AuthPage } from "./components/AuthPage";
 import { VerificationPage } from "./components/VerificationPage";
@@ -62,11 +59,17 @@ function App() {
   const leaderboardCompetitionId = isUuid(competitionQuery) ? competitionQuery : undefined;
   const leaderboardSeasonId = isUuid(seasonQuery) ? seasonQuery : undefined;
   const [user, setUser] = useState<AuthUser | null>();
+  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const [sessionError, setSessionError] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [loginNotice, setLoginNotice] = useState("");
   const [signingOut, setSigningOut] = useState(false);
 
-  useEffect(() => onSessionExpired(() => setUser(null)), []);
+  const [sessionNotice, setSessionNotice] = useState("");
+  useEffect(() => onSessionExpired(() => {
+    setSessionNotice("Sesiunea a expirat. Modificările recente nu sunt confirmate. Intră din nou în cont.");
+    setUser(null);
+  }), []);
 
   useEffect(() => {
     if (protectedPage && user === null) {
@@ -77,7 +80,15 @@ function App() {
   }, [protectedPage, path, user]);
 
   useEffect(() => {
-    const syncPath = () => setPath(window.location.pathname + window.location.search + window.location.hash);
+    const syncPath = () => {
+      const destination = window.location.pathname + window.location.search + window.location.hash;
+      if (destination === navigationRef.current.path) return;
+      if (!navigationRef.current.confirm()) {
+        window.history.pushState(null, "", navigationRef.current.path);
+        return;
+      }
+      setPath(destination);
+    };
     window.addEventListener("popstate", syncPath);
     window.addEventListener("hashchange", syncPath);
     return () => {
@@ -88,29 +99,35 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getCurrentUser(controller.signal)
-      .catch(() => null)
+    setSessionError("");
+    getCurrentUser(AbortSignal.any([controller.signal, AbortSignal.timeout(90_000)]))
       .then((account) => {
         if (!controller.signal.aborted) setUser((current) => current === undefined ? account : current);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSessionError("Nu am putut verifica autentificarea. Serverul poate fi în curs de pornire. Reîncearcă verificarea.");
       });
     return () => controller.abort();
-  }, []);
+  }, [sessionAttempt]);
 
-  function navigate(destination: string, replace = false) {
+  function navigate(destination: string, replace = false, skipWarning = false) {
+    if (!replace && !skipWarning && destination !== path && !confirmNavigation()) return false;
     if (window.location.pathname + window.location.search + window.location.hash !== destination) {
       if (replace) window.history.replaceState(null, "", destination);
       else window.history.pushState(null, "", destination);
     }
     setPath(destination);
+    return true;
   }
 
   function followLink(event: MouseEvent<HTMLAnchorElement>, destination: string) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    navigate(destination);
+    return navigate(destination);
   }
 
   async function signOut() {
+    if (!confirmNavigation()) return;
     setSigningOut(true);
     try {
       await logout();
@@ -118,7 +135,7 @@ function App() {
       setView("all");
       setDay("all");
       setUser(null);
-      navigate("/");
+      navigate("/", false, true);
     } catch (cause) {
       notify(authErrorMessage(cause));
     } finally {
@@ -141,29 +158,17 @@ function App() {
     : undefined;
   const fixtures = catalog.matches.data ?? [];
   const days = fixtureDays(fixtures);
-  const predictions = usePredictions(user?.id, fixtures);
+  const predictions = usePredictions(user?.id, fixtures, schedulePage && !signingOut);
   const { saved, closed } = predictions;
-  const canEdit = predictions.ready && !predictions.busy && !signingOut;
-  const [draftEdits, setDraftEdits] = useState<Record<string, ScoreDraft>>({});
-  const drafts = Object.fromEntries(
-    fixtures.map((fixture) => [
-      fixture.id,
-      draftEdits[fixture.id] ?? {
-        home: saved[fixture.id]?.home.toString() ?? "",
-        away: saved[fixture.id]?.away.toString() ?? "",
-      },
-    ]),
-  );
+  const canEdit = predictions.ready && !signingOut;
+  const drafts = Object.fromEntries(fixtures.map((fixture) => [fixture.id,
+    predictions.drafts[fixture.id] ?? {
+      home: saved[fixture.id]?.home.toString() ?? "",
+      away: saved[fixture.id]?.away.toString() ?? "",
+    },
+  ]));
   const [view, setView] = useState<"all" | "saved">("all");
   const [day, setDay] = useState("all");
-  const [validatedIds, setValidatedIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [saveResult, setSaveResult] = useState<{
-    roundId: string;
-    result: SaveResult;
-  } | null>(null);
-  const [removeError, setRemoveError] = useState<{ matchId: string; message: string } | null>(null);
   const [notification, setNotification] = useState<{
     text: string;
     id: number;
@@ -175,8 +180,6 @@ function App() {
       (activeDay === "all" || fixture.day === activeDay) &&
       (view === "all" || saved[fixture.id]),
   );
-  const unsaved = pendingDrafts(drafts, saved);
-  const unsavedIds = Object.keys(unsaved);
   const request = [
     { resource: catalog.competitions, label: "competițiile" },
     { resource: catalog.seasons, label: "sezoanele" },
@@ -204,64 +207,31 @@ function App() {
   }
 
   function resetPredictionEdits() {
-    setDraftEdits({});
-    setValidatedIds(new Set());
-    setSaveResult(null);
-    setRemoveError(null);
     setNotification(null);
+    setSessionNotice("");
   }
+
+  function confirmNavigation() {
+    if (predictions.hasUnsaved && !window.confirm("Ai modificări nesalvate sau salvări în curs. Continui fără confirmarea salvării?")) return false;
+    predictions.pause();
+    return true;
+  }
+  const navigationRef = useRef({ path, confirm: confirmNavigation });
+  useEffect(() => { navigationRef.current = { path, confirm: confirmNavigation }; });
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!predictions.hasUnsaved) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [predictions.hasUnsaved]);
 
   function changeRound(id: string | undefined) {
-    if (!id) return;
+    if (!id || id === selectedRoundId || !confirmNavigation()) return;
     catalog.selectRound(id);
     setDay("all");
-  }
-
-  async function saveEntries(entries: Record<string, ScoreDraft>) {
-    if (!canEdit) return;
-    setNotification(null);
-    setValidatedIds(
-      (current) => new Set([...current, ...Object.keys(entries)]),
-    );
-    const result = await predictions.save(entries);
-    if (!result) return;
-    if (round) setSaveResult({ roundId: round.id, result });
-    const acceptedIds = Object.keys(result.saved);
-    const accepted = acceptedIds.length;
-    const rejected = Object.keys(result.rejected).length;
-    if (accepted) {
-      setDraftEdits((current) => {
-        const next = { ...current };
-        for (const id of acceptedIds) delete next[id];
-        return next;
-      });
-      notify(
-        rejected
-          ? `${accepted} salvate · ${rejected} respinse. Vezi rezultatul salvării.`
-          : accepted === 1
-            ? "Pronosticul tău a fost salvat."
-            : `${accepted} pronosticuri au fost salvate.`,
-      );
-    }
-  }
-  async function removeOne(id: string) {
-    if (!canEdit) return;
-    setNotification(null);
-    setRemoveError(null);
-    try {
-      if (!(await predictions.remove(id))) return;
-      setDraftEdits((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      setValidatedIds(
-        (current) => new Set([...current].filter((item) => item !== id)),
-      );
-      notify("Pronosticul a fost șters.");
-    } catch (error) {
-      setRemoveError({ matchId: id, message: predictionError(error) });
-    }
   }
 
   return (
@@ -277,7 +247,7 @@ function App() {
             className="brand"
             aria-label="Super Pont, prima pagină"
             onClick={(event) => {
-              followLink(event, "/");
+              if (!followLink(event, "/")) return;
               setView("all");
               setDay("all");
             }}
@@ -295,7 +265,7 @@ function App() {
               className={view === "all" && schedulePage ? "nav-item active" : "nav-item"}
               aria-pressed={view === "all" && schedulePage}
               onClick={() => {
-                navigate("/");
+                if (!navigate("/")) return;
                 setView("all");
                 setDay("all");
               }}
@@ -307,7 +277,7 @@ function App() {
               className={view === "saved" && schedulePage ? "nav-item active" : "nav-item"}
               aria-pressed={view === "saved" && schedulePage}
               onClick={() => {
-                navigate("/");
+                if (!navigate("/")) return;
                 setView("saved");
                 setDay("all");
               }}
@@ -338,7 +308,7 @@ function App() {
             {user ? (
               <>
                 <AccountMenu displayName={user.displayName} onNavigate={followLink}
-                  disabled={signingOut || predictions.busy} onSignOut={signOut} />
+                  disabled={signingOut} onSignOut={signOut} />
               </>
             ) : user === null && (
               <>
@@ -349,6 +319,12 @@ function App() {
           </nav>
         </div>
       </header>
+
+      {sessionNotice && <div className="main-container"><p className="prediction-notice" role="alert">{sessionNotice}</p></div>}
+      {user === undefined && <div className="main-container">
+        {sessionError ? <div className="prediction-notice" role="alert">{sessionError}{" "}<button className="text-button" onClick={() => setSessionAttempt(attempt => attempt + 1)}>Reîncearcă verificarea</button></div>
+          : <p className="prediction-notice" role="status">Se verifică autentificarea…</p>}
+      </div>}
 
       {recoveryPage && <PasswordRecoveryPage onNavigate={followLink} />}
       {resetPage && <ResetPasswordPage key={location.hash} token={new URLSearchParams(location.hash.slice(1)).get("token") ?? ""}
@@ -421,7 +397,7 @@ function App() {
             activeId={competition.id}
             panelId={competitionPanelId}
             onSelect={(id) => {
-              if (id === competition.id) return;
+              if (id === competition.id || !confirmNavigation()) return;
               catalog.selectCompetition(id);
               setDay("all");
             }}
@@ -555,9 +531,9 @@ function App() {
                 {" pentru a completa și salva pronosticuri."}
               </p>
             )}
-            {(predictions.loading || predictions.busy) && (
+            {predictions.loading && (
               <p className="prediction-notice" role="status">
-                {predictions.loading ? "Se încarcă pronosticurile…" : "Se sincronizează pronosticurile…"}
+                Se încarcă pronosticurile…
               </p>
             )}
             {predictions.loadError && (
@@ -566,15 +542,6 @@ function App() {
                 <button className="text-button" onClick={predictions.retry}>Reîncarcă pronosticurile</button>
               </div>
             )}
-            {saveResult &&
-              saveResult.roundId === round?.id &&
-              catalog.matches.data && (
-                <SaveReport
-                  result={saveResult.result}
-                  fixtures={fixtures}
-                  onClose={() => setSaveResult(null)}
-                />
-              )}
             <div className="matches-grid">
               {visible.map((fixture) => (
                 <MatchCard
@@ -582,18 +549,16 @@ function App() {
                   fixture={fixture}
                   draft={drafts[fixture.id]}
                   saved={saved[fixture.id]}
+                  predictionState={user === null ? "guest" : predictions.loadError ? "error" : predictions.ready ? "ready" : "loading"}
                   disabled={!canEdit}
                   locked={closed.has(fixture.id)}
-                  actionError={removeError?.matchId === fixture.id ? removeError.message : undefined}
-                  showErrors={validatedIds.has(fixture.id)}
-                  onChange={(draft) =>
-                    setDraftEdits((current) => ({
-                      ...current,
-                      [fixture.id]: draft,
-                    }))
-                  }
-                  onSave={() => saveEntries({ [fixture.id]: drafts[fixture.id] })}
-                  onRemove={() => removeOne(fixture.id)}
+                  actionError={predictions.errors[fixture.id]}
+                  saveState={predictions.states[fixture.id]}
+                  removing={predictions.removing.has(fixture.id)}
+                  showErrors={false}
+                  onChange={(draft) => predictions.change(fixture.id, draft)}
+                  onRetry={() => { void predictions.retrySave(fixture.id); }}
+                  onRemove={() => predictions.remove(fixture.id)}
                 />
               ))}
             </div>
@@ -664,9 +629,6 @@ function App() {
               fixtures={fixtures}
               roundLabel={roundTitle}
               competitionName={competition.name}
-              unsavedCount={unsavedIds.length}
-              canSave={canEdit && unsavedIds.some((id) => !closed.has(id))}
-              onSaveAll={() => saveEntries(unsaved)}
             />
           )}
         </div>

@@ -10,12 +10,15 @@ import org.springframework.web.bind.annotation.*;
 import ro.superpont.auth.dto.*;
 import ro.superpont.auth.security.AuthRateLimitException;
 import ro.superpont.auth.service.PasswordResetService;
+import ro.superpont.auth.security.PersistentRememberMeServices;
+import org.springframework.security.web.authentication.logout.CookieClearingLogoutHandler;
 
 @RestController
 @RequestMapping("/api/auth/password-reset")
 public class PasswordResetController {
     private final PasswordResetService resets;
-    public PasswordResetController(PasswordResetService resets) { this.resets = resets; }
+    private final PersistentRememberMeServices rememberMe;
+    public PasswordResetController(PasswordResetService resets, PersistentRememberMeServices rememberMe) { this.resets = resets; this.rememberMe = rememberMe; }
     public record Message(String message) {}
 
     @PostMapping("/request")
@@ -34,7 +37,9 @@ public class PasswordResetController {
     public ResponseEntity<Void> confirm(@Valid @RequestBody PasswordResetRequest input,
             HttpServletRequest request, HttpServletResponse response) {
         resets.reset(input.token(), input.newPassword());
+        rememberMe.logout(request, response, SecurityContextHolder.getContext().getAuthentication());
         new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
+        new CookieClearingLogoutHandler("JSESSIONID").logout(request, response, null);
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 

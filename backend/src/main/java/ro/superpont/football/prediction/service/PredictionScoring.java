@@ -10,13 +10,21 @@ final class PredictionScoring {
             MatchStatus status, Integer home, Integer away, int predictedHome, int predictedAway) {
         if (status != MatchStatus.FINISHED || home == null || away == null) return null;
 
-        return new PredictionView.Result(home, away, points(home, away, predictedHome, predictedAway));
+        return breakdown(home, away, predictedHome, predictedAway);
     }
 
     static int points(int home, int away, int predictedHome, int predictedAway) {
+        return breakdown(home, away, predictedHome, predictedAway).points();
+    }
+
+    private static PredictionView.Result breakdown(int home, int away, int predictedHome, int predictedAway) {
         int outcomePoints = Integer.compare(predictedHome, predictedAway) == Integer.compare(home, away) ? 5 : 0;
         long totalError = Math.abs((long) predictedHome - home) + Math.abs((long) predictedAway - away);
         int accuracyBonus = (int) Math.max(0, 5 - totalError);
-        return outcomePoints + accuracyBonus;
+        int total = outcomePoints + accuracyBonus;
+        var category = home == predictedHome && away == predictedAway ? PredictionView.Category.EXACT_SCORE
+                : outcomePoints > 0 ? PredictionView.Category.CORRECT_RESULT
+                : accuracyBonus > 0 ? PredictionView.Category.PRECISION_BONUS : PredictionView.Category.ZERO;
+        return new PredictionView.Result(home, away, total, outcomePoints, accuracyBonus, category);
     }
 }

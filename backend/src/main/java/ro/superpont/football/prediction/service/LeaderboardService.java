@@ -49,6 +49,6 @@ public class LeaderboardService {
                 paging.getPageSize(), paging.getOffset()).stream()
                 .map(row -> new LeaderboardRow(row.getRank(), UUID.fromString(row.getUserId()), row.getDisplayName(), row.getTotalPoints()))
                 .toList();
-        return PageView.of(new PageImpl<>(rows, paging, leaderboard.count()));
+        return PageView.of(new PageImpl<>(rows, paging, leaderboard.countEligible(season.getId())));
     }
 }

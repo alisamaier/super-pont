@@ -9,12 +9,18 @@ public final class AccountPrincipal extends org.springframework.security.core.us
     private static final long serialVersionUID = 2L;
     private final UUID accountId;
     private final long passwordVersion;
+    private final UUID rememberSeries;
 
     public AccountPrincipal(User user) {
-        super(user.getId().toString(), user.getPasswordHash(), user.isEmailVerified(), true, true, true,
+        this(user, null);
+    }
+
+    public AccountPrincipal(User user, UUID rememberSeries) {
+        super(user.getId().toString(), user.getPasswordHash(), user.isEmailVerified() && user.isActive(), true, true, true,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
         this.passwordVersion = user.getPasswordVersion();
         this.accountId = user.getId();
+        this.rememberSeries = rememberSeries;
     }
 
     public long getPasswordVersion() {
@@ -22,4 +28,5 @@ public final class AccountPrincipal extends org.springframework.security.core.us
     }
 
     public UUID getAccountId() { return accountId; }
+    public UUID getRememberSeries() { return rememberSeries; }
 }

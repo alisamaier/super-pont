@@ -237,7 +237,7 @@ class LeaderboardApiTests {
             login(radu, "demo_radu@leaderboard.example.test", "SuperPontDemo2026!");
             for (var viewer : java.util.List.of(ana, radu)) {
                 for (var selected : java.util.List.of(ANA, RADU)) {
-                    var response = viewer.request("GET", publicPath(selected) + "?size=1", null, null);
+                    var response = viewer.request("GET", publicPath(selected) + "?page=3&size=1", null, null);
                     assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
                     assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
                     var ticket = json.readTree(response.body());
@@ -275,6 +275,72 @@ class LeaderboardApiTests {
             var zero = get(ana, publicPath("20000000-0000-0000-0000-000000000005"));
             assertThat(zero.get("totalPoints").asInt()).isZero();
             assertThat(publicPrediction(zero, FIRST_MATCH).at("/result/points").asInt()).isZero();
+        }
+    }
+
+    @Test
+    void sortsPublicPredictionsByKickoffThenMatchIdBeforePaginationAcrossRounds() throws Exception {
+        UUID owner = UUID.randomUUID();
+        var matchIds = java.util.stream.IntStream.rangeClosed(1, 5)
+                .mapToObj(index -> UUID.fromString("70000000-0000-0000-0000-%012d".formatted(index))).toList();
+        var roundIds = java.util.List.of(UUID.randomUUID(), UUID.randomUUID());
+        var kickoffs = java.util.List.of("2026-11-05T18:00:00Z", "2026-11-06T15:00:00Z",
+                "2026-11-06T17:00:00+02:00", "2026-11-06T19:00:00Z", "2027-06-21T18:00:00Z");
+        jdbc.update("""
+                INSERT INTO users (id, display_name, email, password_hash, role, created_at,
+                                   email_verified, hide_predictions_until_kickoff)
+                SELECT ?, 'chronological_user', 'chronological@example.test', password_hash, 'USER',
+                       CURRENT_TIMESTAMP, TRUE, TRUE FROM users WHERE id = ?
+                """, owner, UUID.fromString(ANA));
+        try (var session = new TestHttpSession(port, json)) {
+            for (int index = 0; index < roundIds.size(); index++) {
+                jdbc.update("""
+                        INSERT INTO rounds (id, season_id, phase_id, round_number, name)
+                        SELECT ?, season_id, phase_id, ?, 'Chronology test round' FROM rounds WHERE id = ?
+                        """, roundIds.get(index), 170 + index,
+                        UUID.fromString("20000000-0000-0000-0000-000000000030"));
+            }
+            for (int index = 0; index < matchIds.size(); index++) {
+                UUID round = roundIds.get(index % 2 == 0 ? 1 : 0);
+                jdbc.update("""
+                        INSERT INTO football_matches (id, season_id, round_id, home_team_id, away_team_id, kickoff, status)
+                        SELECT ?, season_id, ?, home_team_id, away_team_id, CAST(? AS TIMESTAMP WITH TIME ZONE), 'SCHEDULED'
+                        FROM football_matches WHERE id = ?
+                        """, matchIds.get(index), round, kickoffs.get(index),
+                        UUID.fromString("20000000-0000-0000-0000-%012d".formatted(40 + index / 2)));
+                // Prediction IDs deliberately reverse the match order, including the kickoff tie.
+                jdbc.update("""
+                        INSERT INTO predictions (id, user_id, match_id, home_score, away_score, created_at, updated_at)
+                        VALUES (?, ?, ?, 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                        """, UUID.fromString("71000000-0000-0000-0000-%012d".formatted(5 - index)), owner, matchIds.get(index));
+            }
+            login(session, "demo_radu@leaderboard.example.test", "SuperPontDemo2026!");
+            for (var path : java.util.List.of(publicPath(owner.toString()),
+                    "/leaderboard/users/" + owner + "/predictions?competitionId=10000000-0000-0000-0000-000000000002"
+                            + "&seasonId=10000000-0000-0000-0000-000000000003")) {
+                String separator = path.contains("?") ? "&" : "?";
+                var paginatedIds = new java.util.ArrayList<String>();
+                for (int page = 0; page < 3; page++) {
+                    var ticket = get(session, path + separator + "page=" + page + "&size=2");
+                    assertThat(ticket.at("/predictions/totalElements").asInt()).isEqualTo(5);
+                    assertThat(ticket.at("/predictions/totalPages").asInt()).isEqualTo(3);
+                    assertThat(ticket.at("/predictions/page").asInt()).isEqualTo(page);
+                    for (var item : ticket.at("/predictions/items")) paginatedIds.add(item.get("matchId").asText());
+                }
+                assertThat(paginatedIds).containsExactlyElementsOf(matchIds.stream().map(UUID::toString).toList());
+                var complete = get(session, path + separator + "size=100");
+                assertThat(complete.at("/predictions/items")).extracting(item -> item.get("matchId").asText())
+                        .containsExactlyElementsOf(paginatedIds);
+                var future = publicPrediction(complete, matchIds.get(4).toString());
+                assertThat(future.get("visibility").asText()).isEqualTo("HIDDEN");
+                assertThat(future.has("predictedScore")).isFalse();
+                assertThat(future.get("result").isNull()).isTrue();
+            }
+        } finally {
+            jdbc.update("DELETE FROM predictions WHERE user_id = ?", owner);
+            for (var matchId : matchIds) jdbc.update("DELETE FROM football_matches WHERE id = ?", matchId);
+            for (var roundId : roundIds) jdbc.update("DELETE FROM rounds WHERE id = ?", roundId);
+            jdbc.update("DELETE FROM users WHERE id = ?", owner);
         }
     }
 
@@ -325,7 +391,7 @@ class LeaderboardApiTests {
             assertThat(ticket.get("totalPoints").asInt()).isEqualTo(18);
             assertThat(ticket.at("/predictions/totalElements").asInt()).isEqualTo(4);
             assertThat(ticket.at("/predictions/items")).extracting(row -> row.get("roundNumber").asInt())
-                    .containsExactly(18, 17, 17, 17);
+                    .containsExactly(17, 17, 17, 18);
             assertThat(ticket.toString()).doesNotContain(otherMatch.toString(), HISTORICAL_MATCH);
 
             String scope = "?competitionId=" + otherCompetition + "&seasonId=" + otherSeason;

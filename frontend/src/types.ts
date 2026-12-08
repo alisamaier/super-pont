@@ -29,9 +29,13 @@ export interface Prediction {
   home: number;
   away: number;
 }
-export interface PredictionResult extends Prediction {
+export interface ScoreEvaluation {
   points: number;
+  outcomePoints: number;
+  accuracyBonus: number;
+  category: "EXACT_SCORE" | "CORRECT_RESULT" | "PRECISION_BONUS" | "ZERO";
 }
+export interface PredictionResult extends Prediction, ScoreEvaluation {}
 export interface SavedPrediction extends Prediction {
   result: PredictionResult | null;
 }

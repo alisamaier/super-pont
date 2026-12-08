@@ -91,6 +91,7 @@ export function AuthPage({
   const alternate = (registering ? "/login" : "/register")
     + (returnTo ? `?next=${encodeURIComponent(returnTo)}` : "");
   const [pending, setPending] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -121,7 +122,7 @@ export function AuthPage({
         const account = await register({ displayName: String(data.get("displayName")), password, email });
         onRegistered(account.email);
       } else {
-        const account = await login({ email, password });
+        const account = await login({ email, password, rememberMe });
         if (isPendingRegistration(account)) onRegistered(account.email);
         else onLogin(account);
       }
@@ -146,10 +147,11 @@ export function AuthPage({
       <section className="auth-card" aria-labelledby="auth-title">
         <CircleUserRound className="auth-icon" size={30} aria-hidden="true" />
         <h1 id="auth-title">{title}</h1>
-        {user ? (
+        {user && registering ? (
           <p>Ești conectat ca <strong>{user.displayName}</strong>.</p>
         ) : (
           <>
+            {user && !registering && <p role="status">Confirmă autentificarea cu parola pentru operațiile sensibile.</p>}
             {!registering && notice && <p role="status">{notice}</p>}
             {!registering && registeredEmail && !notice && (
               <p role="status">Contul a fost creat. Autentifică-te pentru a continua.</p>
@@ -175,6 +177,11 @@ export function AuthPage({
                 error={fieldErrors.password}
                 onChange={validateChange}
               />
+              {!registering && <label className="auth-remember">
+                <input type="checkbox" name="rememberMe" checked={rememberMe} disabled={pending}
+                  onChange={event => setRememberMe(event.target.checked)} />
+                <span>Ține-mă minte <small>30 de zile pe acest dispozitiv</small></span>
+              </label>}
               {!registering && <a href="/recuperare-parola" onClick={event => onNavigate(event, "/recuperare-parola")}>Ai uitat parola?</a>}
               {error && <p className="auth-error" role="alert">{error}</p>}
               <button className="primary-button" type="submit" disabled={pending || user === undefined}>

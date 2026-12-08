@@ -25,6 +25,9 @@ public class User extends BaseEntity {
     @Column(nullable = false)
     private boolean emailVerified;
 
+    @Column(nullable = false)
+    private boolean active = true;
+
     @Column(nullable = false, length = 60)
     private String passwordHash;
 
@@ -75,6 +78,7 @@ public class User extends BaseEntity {
     }
 
     public boolean isEmailVerified() { return emailVerified; }
+    public boolean isActive() { return active; }
 
     public void verifyEmail() { emailVerified = true; }
 

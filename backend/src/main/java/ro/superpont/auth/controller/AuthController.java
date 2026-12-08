@@ -28,6 +28,8 @@ import ro.superpont.auth.service.RegistrationConflictException;
 import ro.superpont.auth.service.UserService;
 import ro.superpont.auth.service.RegistrationVerificationService;
 import ro.superpont.auth.security.RegistrationCookie;
+import ro.superpont.auth.security.PersistentRememberMeServices;
+import org.springframework.security.authentication.RememberMeAuthenticationToken;
 import ro.superpont.common.DomainException;
 
 @RestController
@@ -40,10 +42,11 @@ public class AuthController {
     private final AuthRateLimiter rateLimiter;
     private final RegistrationVerificationService verification;
     private final RegistrationCookie registrationCookie;
+    private final PersistentRememberMeServices rememberMe;
 
     public AuthController(UserService users, AuthenticationManager authentication,
             SessionAuthenticationStrategy sessions, SecurityContextRepository contexts, AuthRateLimiter rateLimiter,
-            RegistrationVerificationService verification, RegistrationCookie registrationCookie) {
+            RegistrationVerificationService verification, RegistrationCookie registrationCookie, PersistentRememberMeServices rememberMe) {
         this.users = users;
         this.authentication = authentication;
         this.sessions = sessions;
@@ -51,6 +54,7 @@ public class AuthController {
         this.rateLimiter = rateLimiter;
         this.verification = verification;
         this.registrationCookie = registrationCookie;
+        this.rememberMe = rememberMe;
     }
 
     @GetMapping("/auth/csrf")
@@ -101,6 +105,7 @@ public class AuthController {
             throw new DomainException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
         UserView profile = users.currentUser(UUID.fromString(user.getName()));
+        rememberMe.passwordLogin(request, response, user, login.rememberMe());
         sessions.onAuthentication(user, request, response);
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(user);
@@ -111,6 +116,6 @@ public class AuthController {
 
     @GetMapping("/users/me")
     public UserView currentUser(Principal principal) {
-        return users.currentUser(UUID.fromString(principal.getName()));
+        return users.currentUser(UUID.fromString(principal.getName())).withRemembered(principal instanceof RememberMeAuthenticationToken);
     }
 }

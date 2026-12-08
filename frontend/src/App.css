@@ -464,12 +464,16 @@ a svg {
 .match-card.is-saved {
   border-color: #607b45;
 }
+.match-card.is-locked {
+  background: #151c26;
+}
 .match-meta {
   padding: 12px 15px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
   border-bottom: 1px solid #242e3b;
   font-size: 10px;
   color: #95a3b6;
@@ -490,18 +494,49 @@ a svg {
   font-size: 9px;
   white-space: nowrap;
 }
-.match-state:before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #8395ac;
+.match-state-live {
+  color: #c4f273;
 }
-.match-state.saved-state {
+.match-header-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.prediction-status {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 12px 14px 0;
+}
+.prediction-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.prediction-badge svg,
+.match-state svg {
+  flex-shrink: 0;
+}
+.saved-state {
   color: var(--lime);
+  background: #c4f2730c;
+  border-color: #607b4566;
 }
-.match-state.saved-state:before {
-  display: none;
+.closed-state {
+  color: #b0bac8;
+  padding: 0;
+  border: 0;
+  font-size: 9px;
+  font-weight: 500;
+}
+.open-state {
+  color: #a4b298;
 }
 .match-teams {
   display: grid;
@@ -509,7 +544,6 @@ a svg {
   gap: 5px;
   padding: 23px 12px 0;
   align-items: start;
-  min-height: 143px;
 }
 .team {
   text-align: center;
@@ -598,6 +632,76 @@ a svg {
   font-size: 8px;
   color: #91a0b5;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.match-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 84px;
+  text-align: center;
+}
+.official-score {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 42px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  color: #f3f5f8;
+}
+.official-score > span {
+  color: #8d99a9;
+  font-size: 28px;
+}
+.live-score .score-caption {
+  color: var(--lime);
+}
+.match-versus {
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 26px;
+  color: #a3aebd;
+}
+.score-unavailable {
+  font-size: 10px;
+  line-height: 1.5;
+  color: #9aa8bb;
+}
+.closed-prediction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 14px 0;
+  padding: 10px 0;
+  border-top: 1px solid #283342;
+  color: #b6c1cf;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.closed-prediction a {
+  color: var(--lime);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.personal-prediction {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.personal-prediction > strong {
+  font-size: 17px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: #eef2f8;
+}
+.personal-prediction strong > span {
+  padding-inline: 5px;
 }
 .score-inputs {
   display: flex;
@@ -643,54 +747,34 @@ a svg {
   color: #536176;
   font-size: 18px;
 }
-.match-location {
-  display: flex;
-  justify-content: center;
-  gap: 5px;
-  align-items: center;
-  color: #91a0b4;
-  min-height: 29px;
-  font-size: 9px;
-  padding: 0 10px;
-  text-align: center;
-}
-.match-location svg {
-  flex-shrink: 0;
-}
 .match-actions {
   display: flex;
   gap: 6px;
   padding: 10px 14px 14px;
 }
-.save-match {
+.autosave-feedback {
   display: flex;
   align-items: center;
-  justify-content: center;
+  flex: 1;
+  flex-wrap: wrap;
   gap: 7px;
-  width: 100%;
+  min-width: 0;
   min-height: 36px;
-  background: #233227;
-  color: #c2e8a3;
-  border: 1px solid #40533b;
+  color: #a7b5c8;
   font-size: 11px;
-  font-weight: 700;
+  line-height: 1.6;
+}
+.autosave-feedback svg { flex-shrink: 0; }
+.autosave-saved { color: var(--lime); }
+.autosave-error { color: #ffc0c7; }
+.autosave-retry {
+  padding: 6px 8px;
+  border: 1px solid #6d4e57;
   border-radius: 4px;
+  background: #31232c;
+  font-size: 11px;
 }
-.save-match:hover:not(:disabled) {
-  background: #c4f273;
-  color: #152210;
-  border-color: #c4f273;
-}
-.save-match:disabled:not(.saved-button) {
-  background: #1a2431;
-  color: #7b8ba0;
-  border-color: #2d3a4b;
-}
-.saved-button {
-  background: #c4f2730a;
-  color: #b4d994;
-  border-color: #3b4b33;
-}
+.autosave-retry:hover:not(:disabled) { background: #49313e; }
 .icon-button {
   display: grid;
   place-items: center;
@@ -823,14 +907,6 @@ a svg {
   border-color: transparent;
   color: #192618;
 }
-.save-all {
-  width: 100%;
-  margin-top: 24px;
-}
-.save-all > span {
-  border-left: 1px solid #17211440;
-  padding-left: 8px;
-}
 .device-note {
   display: flex;
   gap: 6px;
@@ -861,7 +937,7 @@ a svg {
 }
 .saved-line {
   display: grid;
-  grid-template-columns: 1fr 45px 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 5px;
   padding: 13px 0;
   align-items: center;
@@ -869,32 +945,24 @@ a svg {
   font-size: 9px;
   color: #9eaaba;
 }
-.saved-line > span:nth-child(3) {
-  text-align: right;
+.saved-match {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  color: #b0bac8;
+  font-size: 11px;
 }
 .saved-line > strong {
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 5px;
-  color: #c4f273;
+  color: #eef2f8;
   font-family: "Barlow Condensed", sans-serif;
   font-size: 17px;
 }
 .saved-line > strong > span {
   color: #536176;
 }
-.saved-result {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 11px;
-}
-.saved-result > strong {
-  color: #c4f273;
-  white-space: nowrap;
-}
+.saved-line .points-pending { text-align: right; }
 .main-container.leaderboard-page {
   padding-block: clamp(24px, 4vw, 52px);
 }
@@ -1154,18 +1222,15 @@ a svg {
   font-size: 12px;
 }
 .public-score strong {
-  font-size: 26px;
-  color: var(--lime);
+  font-size: 17px;
+  color: #eef2f8;
 }
+.public-prediction-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.public-prediction-line .public-score { margin: 0; gap: 8px; }
 .public-evaluation {
   margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
   color: #a5b2c4;
   font-size: 12px;
-}
-.public-evaluation strong {
-  color: var(--lime);
 }
 .fixtures-footnote {
   display: flex;
@@ -1298,40 +1363,6 @@ a svg {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.save-report {
-  border: 1px solid #40533b;
-  border-radius: 7px;
-  background: #131b27;
-  padding: 12px 16px 16px;
-  margin-bottom: 16px;
-  font-size: 12px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
-.save-report-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
-}
-.save-report h3 {
-  font-size: 13px;
-}
-.save-report h4 {
-  font-size: 12px;
-  margin: 8px 0 4px;
-}
-.save-report ul {
-  margin: 0;
-  padding-left: 18px;
-}
-.save-report-saved h4 {
-  color: var(--lime);
-}
-.save-report-rejected h4 {
-  color: #ffc0c7;
-}
 @media (min-width: 1440px) {
   .main-container,
   .header-inner {
@@ -1346,7 +1377,6 @@ a svg {
   }
   .match-teams {
     padding-top: 24px;
-    min-height: 155px;
   }
   .team h3 {
     font-size: 11px;
@@ -1414,7 +1444,6 @@ a svg {
   .summary-count,
   .progress-segments,
   .summary-message,
-  .save-all,
   .device-note {
     grid-column: 1;
   }
@@ -1434,7 +1463,6 @@ a svg {
   }
   .match-teams {
     grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr);
-    min-height: 150px;
   }
   .team h3 {
     font-size: 12px;
@@ -1605,7 +1633,6 @@ a svg {
   .match-teams {
     padding: 24px 16px 0;
     grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
-    min-height: 155px;
     gap: 8px;
   }
   .team-badge {
@@ -1631,18 +1658,10 @@ a svg {
   .score-caption {
     font-size: 8px;
   }
-  .match-location {
-    font-size: 9px;
-    min-height: 31px;
-  }
   .match-actions {
     padding: 12px 16px 16px;
   }
-  .save-match {
-    min-height: 40px;
-    font-size: 11px;
-  }
-  .remove-prediction {
+    .remove-prediction {
     width: 40px;
     height: 40px;
   }
@@ -1673,11 +1692,7 @@ a svg {
   .device-note {
     font-size: 10px;
   }
-  .save-all {
-    font-size: 12px;
-    min-height: 44px;
-  }
-  .sidebar-saved .section-eyebrow {
+    .sidebar-saved .section-eyebrow {
     font-size: 9px;
   }
   .summary-empty {

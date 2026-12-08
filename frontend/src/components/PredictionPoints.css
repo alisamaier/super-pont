@@ -1,0 +1,43 @@
+.points-trigger {
+  --points-accent: #a7b0be;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  flex-shrink: 0;
+  padding: 5px 0 5px 5px;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  font: inherit;
+}
+.points-trigger strong { color: var(--points-accent); font-size: 15px; font-weight: 700; }
+.points-trigger svg { color: #a1adbe; flex-shrink: 0; }
+.points-trigger.points-exact { --points-accent: #c5f563; }
+.points-trigger.points-correct { --points-accent: #75dda4; }
+.points-trigger.points-precision { --points-accent: #8cbfff; }
+.points-trigger:focus-visible { outline: 2px solid #c5f563; outline-offset: 3px; }
+.points-trigger:hover svg, .points-trigger[aria-expanded="true"] svg { color: #eef2f8; }
+.points-pending { color: #a7b0be; font-size: 11px; line-height: 1.5; }
+.points-popover {
+  position: fixed;
+  z-index: 1000;
+  visibility: hidden;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 14px 16px;
+  background: #1b2533;
+  border: 1px solid #47556a;
+  border-radius: 8px;
+  box-shadow: 0 8px 26px #0007;
+  color: #d3dbe7;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: left;
+}
+.points-popover > strong { display: block; color: #f1f5fa; font-size: 13px; margin-bottom: 5px; }
+.points-popover > p { margin: 0; }
+.match-card > div > .points-pending { display: block; margin: 10px 14px 0; }

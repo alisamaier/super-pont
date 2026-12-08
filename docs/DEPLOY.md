@@ -70,6 +70,34 @@ nu URL-uri de deploy temporare. [Proxy oficial Vercel](https://vercel.com/docs/r
    jdbc:postgresql://<hostname-neon>:5432/superpont_test?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&channelBinding=require
    ```
 
+   Înlocuiește `<hostname-neon>` cu hostname-ul real, fără semnele `<` și `>`,
+   și `superpont_test` cu numele bazei create. Exemplu de format cu hostname
+   fictiv, verificat offline de `ProductionConfigTests` (nu este o adresă de conectare):
+
+   ```text
+   jdbc:postgresql://ep-super-pont-test.eu-central-1.aws.neon.invalid:5432/superpont_test?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory&channelBinding=require
+   ```
+
+   În **Render → Environment**, cheia este `DATABASE_URL`, iar valoarea este
+   numai URL-ul JDBC complet, pe o singură linie: fără `DATABASE_URL=`, ghilimele,
+   backticks, spații sau newline-uri. Separatorii sunt caractere `&`, nu `&amp;`.
+   Username-ul și parola se configurează separat prin `DATABASE_USERNAME` și
+   `DATABASE_PASSWORD`; nu se includ în URL.
+
+   Validarea locală cere prefixul exact `jdbc:postgresql://`, un hostname pe care
+   `java.net.URI` îl poate interpreta, fără userinfo sau fragment `#`, și parametrii
+   exacți `sslmode=verify-full` și
+   `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` (sensibili la litere mari/mici).
+   Parametrii pot apărea în altă ordine, dar cheile duplicate sunt respinse.
+   Portul explicit este opțional pentru validator; exemplul folosește 5432.
+   `channelBinding=require` este recomandat și acceptat de driver, dar nu este
+   verificat de această validare; nu înlocuiește cei doi parametri TLS obligatorii.
+
+   Eroarea `Production DATABASE_URL requires PostgreSQL with verify-full and
+   DefaultJavaSSLFactory` apare la verificarea formatului, înaintea unei conexiuni
+   la bază. Nu înseamnă că verificarea certificatului TLS a eșuat. Compară local
+   valoarea cu formatul de mai sus; nu publica URL-uri care conțin credențiale.
+
    Nu copia un URI PostgreSQL care include credențialele în `DATABASE_URL`. `verify-full`
    verifică certificatul și hostname-ul; fabrica Java folosește CA-urile din JRE.
    În JDBC parametrul este `channelBinding`, nu `channel_binding`.
@@ -362,3 +390,55 @@ livrarea și aprobarea Brevo, importul SportStats cu cheia ta, repausul platform
 Testul Docker folosește conexiune PostgreSQL locală izolată, fără profilul `dev`;
 TLS Neon și profilul complet cu servicii reale trebuie verificate după deploy.
 Testul de memorie validează pornirea, fără a garanta consumul sub încărcare.
+
+## „Ține-mă minte” — 30 de zile
+
+Migrarea V15 adaugă tokenurile persistente în PostgreSQL și starea `users.active`.
+Conturile existente rămân active. Nu sunt necesare variabile noi: cookie-ul
+`SP_REMEMBER` folosește politica Secure a sesiunii, impusă de profilul `prod`.
+Este HttpOnly, SameSite=Lax, fără Domain, cu Path=/api și cel mult 30 de zile.
+Păstrează proxy-ul Vercel → Render și originea exactă deja documentată.
+La publicarea autorizată, actualizează întâi backendul (inclusiv V15), apoi
+frontendul. Backendul acceptă în continuare loginul vechi, fără `rememberMe`;
+checkbox-ul nou are nevoie de backendul actualizat pentru a avea efect.
+
+Fiecare dispozitiv are un token revocabil, cu secret aleator de 256 de biți stocat
+numai ca hash SHA-256. Rotația nu prelungește expirarea absolută. O toleranță de
+60 de secunde pentru hashul precedent previne conflictele între file; acea fereastră
+permite și reutilizarea secretului precedent, fără să ignore expirarea sau revocarea.
+Logoutul revocă dispozitivul curent; schimbarea/resetarea parolei revocă toate
+dispozitivele și păstrează invalidarea sesiunilor prin `password_version`.
+
+Local sunt verificate prin teste izolate H2 și mockuri de email: restabilirea fără
+JSESSIONID, recrearea componentei de autentificare cu cheie nouă, rotația concurentă,
+expirarea/revocarea, conturile neconfirmate/inactive, CSRF și operațiile sensibile.
+Testele frontend verifică loginul cu/fără opțiune, pornirea lentă sau indisponibilă,
+reautentificarea cu parola și CSRF înainte de autosave. Nu s-au folosit date online
+și nu s-au trimis emailuri reale.
+
+Toate cele 10 teste au trecut și pe un PostgreSQL 18 local temporar, separat de orice
+bază existentă. JAR-ul a fost pornit, oprit și repornit efectiv de două ori pe această
+bază: cookie-ul a restabilit autentificarea după primul restart, iar tokenul revocat
+prin logout a rămas invalid după al doilea. Formularul și reautentificarea au fost
+verificate și în Chrome, cu mockuri locale, la 320–1440 px. Aceste verificări nu
+înlocuiesc proba prin proxy-ul găzduit.
+
+După un deploy autorizat separat, verifică în browser, prin domeniul Vercel:
+
+1. Cookie-urile au atributele de mai sus, fără Domain, iar tokenul nu apare în JSON,
+   localStorage, sessionStorage sau loguri. Loginul nebifat nu emite un cookie persistent activ.
+2. Pe un cont de test confirmat, login bifat → închide/redeschide browserul →
+   verifică sesiunea. Repetă după repausul Render și după restart/redeploy, păstrând
+   aceeași bază Neon. Verifică separat că o eroare temporară nu afișează fals logout.
+3. Deschide mai multe file și verifică restabilirea concurentă și autosave cu CSRF.
+   Pentru schimbarea parolei/scrieri de administrare trebuie cerută din nou parola.
+4. Verifică logoutul, două dispozitive, apoi schimbarea/resetarea parolei cu conturi
+   de test: cookie-urile vechi trebuie refuzate. Verifică și migrarea/curățarea pe
+   PostgreSQL găzduit. Nu înlocui aceste verificări cu teste pe conturi reale.
+
+Persistența depinde de aceeași bază PostgreSQL, nu de discul ori memoria Render.
+Expirarea este verificată la fiecare utilizare, chiar dacă schedulerul nu rulează.
+
+Verificarea finală locală din 8 decembrie 2026: build backend reușit, 150 teste
+trecute și 1 test opțional omis; cele 10 teste persistente au trecut separat și pe
+PostgreSQL 18. Frontend: 221 teste trecute, lint și build reușite.

@@ -163,7 +163,7 @@ class FootballApiTests {
 
     @Test
     void migrationsRunWithoutDevelopmentSeeds() {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("14");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("16");
         assertThat(
                         jdbc.queryForObject(
                                 "SELECT COUNT(*) FROM competitions WHERE code = 'RO-SUPERLIGA'",
@@ -251,7 +251,7 @@ class FootballApiTests {
                 Map.of("status", "FINISHED", "homeScore", 0, "awayScore", 0)).status()).isEqualTo(200);
         var evaluated = request("GET", "/predictions/me", null).body();
         assertThat(evaluated.at("/items/0/result"))
-                .isEqualTo(mapper.readTree("{\"homeScore\":0,\"awayScore\":0,\"points\":10}"));
+                .isEqualTo(mapper.readTree("{\"homeScore\":0,\"awayScore\":0,\"points\":10,\"outcomePoints\":5,\"accuracyBonus\":5,\"category\":\"EXACT_SCORE\"}"));
 
         assertThat(request("PUT", matchPath + "/result",
                 Map.of("status", "FINISHED", "homeScore", 0, "awayScore", 5)).status()).isEqualTo(200);
@@ -260,7 +260,7 @@ class FootballApiTests {
         assertThat(corrected.at("/items/0/id")).isEqualTo(saved.body().get("id"));
         assertThat(corrected.at("/items/0/updatedAt")).isEqualTo(saved.body().get("updatedAt"));
         assertThat(corrected.at("/items/0/result"))
-                .isEqualTo(mapper.readTree("{\"homeScore\":0,\"awayScore\":5,\"points\":0}"));
+                .isEqualTo(mapper.readTree("{\"homeScore\":0,\"awayScore\":5,\"points\":0,\"outcomePoints\":0,\"accuracyBonus\":0,\"category\":\"ZERO\"}"));
     }
 
     @Test

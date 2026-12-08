@@ -7,6 +7,7 @@ export interface AuthUser {
   email: string;
   role: "USER" | "ADMIN";
   createdAt: string;
+  remembered?: boolean;
 }
 
 export interface PendingRegistration {
@@ -27,6 +28,7 @@ export function isPendingRegistration(value: AuthUser | PendingRegistration): va
 interface LoginInput {
   email: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 interface RegistrationInput extends LoginInput {
@@ -118,7 +120,7 @@ async function submit(path: string, body?: object) {
 
 export async function getCurrentUser(signal: AbortSignal): Promise<AuthUser | null> {
   try {
-    return await (await request("/users/me", { signal })).json();
+    return await (await request("/users/me", { signal, cache: "no-store" })).json();
   } catch (error) {
     if (error instanceof AuthError && error.status === 401) return null;
     throw error;
@@ -130,7 +132,7 @@ export async function register(input: RegistrationInput): Promise<PendingRegistr
 }
 
 export async function login(input: LoginInput): Promise<AuthUser | PendingRegistration> {
-  const response = await submit("/auth/login", { ...input, email: normalizeEmail(input.email) });
+  const response = await submit("/auth/login", { ...input, rememberMe: input.rememberMe ?? false, email: normalizeEmail(input.email) });
   if (response.status !== 202) sessionVersion++;
   return response.json();
 }

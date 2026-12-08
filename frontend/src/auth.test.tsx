@@ -92,7 +92,7 @@ it("registers, signs in, restores the session on reload and signs out", async ()
   const header = within(screen.getByRole("navigation", { name: "Cont" }));
   expect(await header.findByText(account.displayName)).toBeTruthy();
   expect(window.location.pathname).toBe("/");
-  await screen.findByRole("button", { name: "Pronostic salvat" });
+  await screen.findByText("Salvat", { selector: ".prediction-badge" });
   expect(within(navigation).getByRole("link", { name: "Clasament" })).toBeTruthy();
   expect(within(navigation).getByRole("button", { name: /Pronosticurile mele/ }).querySelector(".nav-count")?.textContent).toBe("1");
   app.unmount();

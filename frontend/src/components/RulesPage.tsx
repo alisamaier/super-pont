@@ -30,8 +30,9 @@ export function RulesPage({ hash }: { hash: string }) {
 
       <section className="rules-section" aria-labelledby="participare-title">
         <h2 id="participare-title">Cum participi</h2>
-        <p>Creează-ți un cont, confirmă adresa de email și autentifică-te. Alege competiția și etapa, completează ambele scoruri și salvează pronosticul.</p>
-        <p>Introdu pentru fiecare echipă un număr întreg între <strong>0 și 99</strong>, inclusiv. Pronosticul contează doar după salvarea cu succes.</p>
+        <p>Creează-ți un cont, confirmă adresa de email și autentifică-te. Alege competiția și etapa și completează ambele scoruri. Pronosticul se salvează automat la 500 ms după ultima modificare validă.</p>
+        <p>Introdu pentru fiecare echipă un număr întreg între <strong>0 și 99</strong>, inclusiv. Zero este valid; un câmp gol nu înseamnă zero. Pronosticul contează doar când apare <strong>„Salvat”</strong>, după confirmare. Dacă salvarea eșuează, păstrează pagina deschisă și folosește „Reîncearcă”.</p>
+        <p>Golirea câmpurilor nu șterge un pronostic salvat: folosește acțiunea de ștergere. Așteaptă confirmarea înainte să schimbi etapa sau să închizi fila. Salvarea la închiderea browserului nu este garantată.</p>
       </section>
 
       <section className="rules-section" aria-labelledby="termen-title">

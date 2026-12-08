@@ -43,13 +43,13 @@ beforeEach(() => {
     displayName: "Ana", competitionId, competitionName: "SuperLiga", seasonId,
     seasonName: "2026/2027", totalPoints: 18, serverTime: "2026-11-17T12:00:00Z",
     predictions: page([
-      hidden,
       { ...base, matchId: matchId(40), visibility: "REVEALED", predictedScore: { home: 5, away: 0 },
-        result: { homeScore: 5, awayScore: 0, points: 10 } },
+        result: { homeScore: 5, awayScore: 0, points: 10, outcomePoints: 5, accuracyBonus: 5, category: "EXACT_SCORE" } },
       { ...base, matchId: matchId(41), homeTeam: "CFR", awayTeam: "Craiova", visibility: "REVEALED",
-        predictedScore: { home: 4, away: 4 }, result: { homeScore: 5, awayScore: 0, points: 0 } },
+        predictedScore: { home: 4, away: 4 }, result: { homeScore: 5, awayScore: 0, points: 0, outcomePoints: 0, accuracyBonus: 0, category: "ZERO" } },
       { ...base, matchId: matchId(42), homeTeam: "Dinamo", awayTeam: "Farul", status: "LIVE",
         visibility: "REVEALED", predictedScore: { home: 0, away: 0 }, result: null },
+      hidden,
     ]),
   };
   fetcher.mockReset().mockImplementation(async (input) => {
@@ -87,21 +87,22 @@ it("opens from the leaderboard, shows public scores and zero points, and returns
   expect(screen.getByText("SuperLiga · 2026/2027")).toBeTruthy();
   const sections = screen.getAllByRole("region", { name: /Etapa 1[78] · Regular season/ });
   expect(sections.map((section) => section.getAttribute("aria-label"))).toEqual([
-    "Etapa 18 · Regular season", "Etapa 17 · Regular season",
+    "Etapa 17 · Regular season", "Etapa 18 · Regular season",
   ]);
   const future = within(screen.getByRole("article", { name: "U Cluj – Oțelul" }));
   expect(future.getByText("Disponibil după începerea meciului")).toBeTruthy();
   expect(future.queryByText(/Pronostic/)).toBeNull();
+  expect(future.queryByRole("button", { name: /Detalii punctaj/ })).toBeNull();
   expect(screen.getByText("0 puncte", { exact: true })).toBeTruthy();
   expect(screen.getByText("10 puncte", { exact: true })).toBeTruthy();
   const live = within(screen.getByRole("article", { name: "Dinamo – Farul" }));
   expect(live.getByText("0–0", { exact: true })).toBeTruthy();
   expect(live.getByText("În desfășurare")).toBeTruthy();
-  expect(live.getByText("În așteptare")).toBeTruthy();
+  expect(live.getByText("Punctaj în așteptare")).toBeTruthy();
 
-  const scored = data.predictions.items[1];
+  const scored = data.predictions.items[0];
   if (scored.visibility !== "REVEALED") throw new Error("Expected evaluated prediction");
-  scored.result = { homeScore: 4, awayScore: 0, points: 9 };
+  scored.result = { homeScore: 4, awayScore: 0, points: 9, outcomePoints: 5, accuracyBonus: 4, category: "CORRECT_RESULT" };
   data.totalPoints = 17;
   fireEvent(window, new Event("focus"));
   expect(await screen.findByText("Scor final 4–0")).toBeTruthy();
@@ -127,7 +128,26 @@ it("fetches again at the server deadline and reveals only the new API response",
   await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
   expect(screen.getByText("3–2", { exact: true })).toBeTruthy();
   expect(screen.queryByText("Disponibil după începerea meciului")).toBeNull();
-  expect(screen.getByText("În așteptare")).toBeTruthy();
+  expect(screen.getByText("Punctaj în așteptare")).toBeTruthy();
+});
+
+it("preserves server chronology when matches from different rounds are interleaved", async () => {
+  const revealed = data.predictions.items[0];
+  data.predictions = page([
+    { ...revealed, matchId: matchId(45), homeTeam: "Primul", roundId: matchId(32), roundNumber: 18, kickoff: "2026-11-01T18:00:00Z" },
+    { ...revealed, matchId: matchId(46), homeTeam: "Al doilea", kickoff: "2026-11-02T15:00:00Z" },
+    { ...hidden, matchId: matchId(47), homeTeam: "Al treilea", kickoff: "2026-11-02T15:00:00Z" },
+    { ...revealed, matchId: matchId(48), homeTeam: "Ultimul", kickoff: "2026-11-02T19:00:00Z" },
+  ]);
+  render(<UserPredictionsPage userId={userId} leaderboardPage={0} onNavigate={() => {}} />);
+  await screen.findByRole("heading", { name: "Pronosticuri · Ana" });
+  expect(screen.getAllByRole("article").map(article => article.getAttribute("aria-label"))).toEqual([
+    "Primul – Rapid", "Al doilea – Rapid", "Al treilea – Oțelul", "Ultimul – Rapid",
+  ]);
+  expect(screen.getAllByRole("region", { name: /Etapa/ }).map(section => section.getAttribute("aria-label"))).toEqual([
+    "Etapa 18 · Regular season", "Etapa 17 · Regular season", "Etapa 18 · Regular season", "Etapa 17 · Regular season",
+  ]);
+  expect(within(screen.getByRole("article", { name: "Al treilea – Oțelul" })).queryByText(/Pronostic/)).toBeNull();
 });
 
 it("shows an error and lets the user retry into the empty state", async () => {

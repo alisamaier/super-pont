@@ -164,7 +164,7 @@ it.each(["/clasament?page=2#clasament", `${profilePath}?page=1#user-predictions`
     await screen.findByRole("heading", { name: "Autentificare" });
     expect(new URL(window.location.href).searchParams.get("next")).toBe(destination);
     expect(mainNav().queryByRole("link", { name: "Clasament" })).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Sesiunea a expirat");
     expect(screen.queryByRole("button", { name: "Încearcă din nou" })).toBeNull();
     protectedStatus = 200;
     submitLogin();
@@ -184,7 +184,7 @@ it.each(["/clasament?page=1", `${profilePath}?page=2`])(
     await screen.findByRole("heading", { name: "Autentificare" });
     expect(new URL(window.location.href).searchParams.get("next")).toBe(destination);
     expect(mainNav().queryByRole("link", { name: "Clasament" })).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Sesiunea a expirat");
   },
 );
 
@@ -198,7 +198,7 @@ it.each(["/clasament", profilePath])("checks the session on the next visible-pag
   protectedStatus = 401;
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
   expect(screen.getByRole("heading", { name: "Autentificare" })).toBeTruthy();
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("Sesiunea a expirat");
 });
 
 it.each(["/clasament?page=1", profilePath])("keeps a temporary failure on %s compact and retryable with diagnostics outside the UI", async (destination) => {

@@ -28,6 +28,8 @@ public interface LeaderboardRepository extends Repository<User, UUID> {
             ), totals AS (
                 SELECT u.id AS user_id, u.display_name, COALESCE(p.total_points, 0) AS total_points
                 FROM users u LEFT JOIN points p ON p.user_id = u.id
+                WHERE NOT EXISTS (SELECT 1 FROM leaderboard_account_scopes a WHERE a.user_id = u.id)
+                   OR EXISTS (SELECT 1 FROM leaderboard_account_scopes a WHERE a.user_id = u.id AND a.season_id = :seasonId)
             ), ranked AS (
                 SELECT RANK() OVER (ORDER BY total_points DESC) AS standing, user_id, display_name, total_points
                 FROM totals
@@ -41,7 +43,12 @@ public interface LeaderboardRepository extends Repository<User, UUID> {
     List<Standing> findStandings(@Param("competitionId") UUID competitionId, @Param("seasonId") UUID seasonId,
             @Param("size") int size, @Param("offset") long offset);
 
-    long count();
+    @Query(value = """
+            SELECT COUNT(*) FROM users u
+            WHERE NOT EXISTS (SELECT 1 FROM leaderboard_account_scopes a WHERE a.user_id = u.id)
+               OR EXISTS (SELECT 1 FROM leaderboard_account_scopes a WHERE a.user_id = u.id AND a.season_id = :seasonId)
+            """, nativeQuery = true)
+    long countEligible(@Param("seasonId") UUID seasonId);
 
     interface Standing {
         int getRank();

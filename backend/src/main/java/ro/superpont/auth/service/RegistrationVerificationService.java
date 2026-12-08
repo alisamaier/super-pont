@@ -64,6 +64,7 @@ public class RegistrationVerificationService {
         var candidate = users.findIdByEmail(EmailAddress.normalize(address))
                 .orElseThrow(() -> new DomainException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
         var user = users.findForUpdateById(candidate).orElseThrow(RegistrationVerificationService::expired);
+        if (!user.isActive()) throw new DomainException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         if (!user.getEmail().equals(EmailAddress.normalize(address)))
             throw new DomainException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         if (!UserService.fitsBcrypt(password) || !passwords.matches(password, user.getPasswordHash()))

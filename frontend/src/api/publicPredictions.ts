@@ -3,6 +3,8 @@ import { getJson, isTeam } from "./football";
 import { invalidResponse, isRecord, readPage } from "./page";
 import { matchStatuses, type MatchStatus, type PageView, type TeamView } from "./types";
 import type { LeaderboardScope } from "../lib/leaderboard";
+import type { ScoreEvaluation } from "../types";
+import { isScoreEvaluation } from "./scoring";
 
 interface PublicMatch {
   matchId: string;
@@ -18,7 +20,7 @@ interface PublicMatch {
   status: MatchStatus;
 }
 
-interface EvaluatedResult {
+interface EvaluatedResult extends ScoreEvaluation {
   homeScore: number;
   awayScore: number;
   points: number;
@@ -65,7 +67,7 @@ function isPublicPrediction(value: unknown): value is PublicPrediction {
   ) return false;
   return value.result === null || (
     value.status === "FINISHED" && isRecord(value.result) &&
-    integer(value.result.homeScore) && integer(value.result.awayScore) && integer(value.result.points, 10)
+    integer(value.result.homeScore) && integer(value.result.awayScore) && isScoreEvaluation(value.result)
   );
 }
 

@@ -46,7 +46,12 @@ async function putAccount(path: string, body: object, signal: AbortSignal) {
       ? "Introdu un nume de cel mult 64 de caractere."
       : "Parola nouă trebuie să aibă cel puțin 8 caractere și cel mult 72 de octeți.");
   }
-  if (response.status === 403) throw new Error("Cererea a fost respinsă. Reîncarcă pagina și încearcă din nou.");
+  if (response.status === 403) {
+    const problem = await response.json().catch(() => null);
+    throw new Error(problem?.code === "PASSWORD_REAUTHENTICATION_REQUIRED"
+      ? "Autentifică-te din nou cu parola pentru această operație."
+      : "Cererea a fost respinsă. Reîncarcă pagina și încearcă din nou.");
+  }
   throw new Error("Modificarea nu a putut fi salvată. Încearcă din nou.");
 }
 

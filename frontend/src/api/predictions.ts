@@ -3,12 +3,20 @@ import { isUuid } from "../lib/uuid";
 import type { Prediction, SavedPrediction, SavedPredictions } from "../types";
 import { csrfHeaders, sessionFetch } from "./auth";
 import { invalidResponse, isRecord, readPages } from "./page";
+import { isScoreEvaluation } from "./scoring";
+import type { ScoreEvaluation } from "../types";
 
 interface PredictionView {
   matchId: string;
   homeScore: number;
   awayScore: number;
-  result: { homeScore: number; awayScore: number; points: number } | null;
+  result: ({ homeScore: number; awayScore: number } & ScoreEvaluation) | null;
+}
+
+export class PredictionWriteError extends Error {
+  constructor(message: string, readonly locked = false) {
+    super(message);
+  }
 }
 
 function isPrediction(value: unknown): value is PredictionView {
@@ -23,10 +31,7 @@ function isPrediction(value: unknown): value is PredictionView {
         [value.result.homeScore, value.result.awayScore].every(
           (score) => typeof score === "number" && Number.isInteger(score) && score >= 0,
         ) &&
-        typeof value.result.points === "number" &&
-        Number.isInteger(value.result.points) &&
-        value.result.points >= 0 &&
-        value.result.points <= 10))
+        isScoreEvaluation(value.result)))
   );
 }
 
@@ -35,7 +40,7 @@ function toPrediction(value: PredictionView): SavedPrediction {
   return {
     home: value.homeScore,
     away: value.awayScore,
-    result: result && { home: result.homeScore, away: result.awayScore, points: result.points },
+    result: result && { ...result, home: result.homeScore, away: result.awayScore },
   };
 }
 
@@ -44,22 +49,26 @@ async function request(path: string, init: RequestInit) {
   if (response.ok) return response;
   switch (response.status) {
     case 400:
-      throw new Error("Scorurile trebuie să fie numere întregi între 0 și 99.");
+      throw new PredictionWriteError("Scorurile trebuie să fie numere întregi între 0 și 99.");
     case 401:
+      throw new PredictionWriteError("Sesiunea a expirat. Intră din nou în cont.");
     case 403:
-      throw new Error("Sesiunea a expirat. Intră din nou în cont.");
+      throw new PredictionWriteError("Verificarea de securitate a eșuat. Reîncearcă.");
     case 404:
-      throw new Error("Meciul nu mai este disponibil.");
+      throw new PredictionWriteError("Meciul nu mai este disponibil.");
     case 409: {
       const problem = await response.json().catch(() => null);
-      throw new Error(
+      throw new PredictionWriteError(
         problem?.detail === "Predictions are locked at kickoff"
           ? "Meciul a început. Pronosticul este blocat."
           : "Pronosticul nu a putut fi modificat. Încearcă din nou.",
+        problem?.detail === "Predictions are locked at kickoff",
       );
     }
+    case 429:
+      throw new PredictionWriteError("Prea multe salvări. Așteaptă înainte să reîncerci.");
     default:
-      throw new Error(`Pronosticurile nu au putut fi sincronizate (HTTP ${response.status}).`);
+      throw new PredictionWriteError(`Pronosticurile nu au putut fi sincronizate (HTTP ${response.status}).`);
   }
 }
 

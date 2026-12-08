@@ -66,6 +66,43 @@ PowerShell: use `$env:SPRING_PROFILES_ACTIVE='dev'`, set
 load `.env` files; export them or configure them in your IDE.
 Localhost database and CORS defaults exist only in the `dev` profile.
 
+## Local scoring demonstration (explicit opt-in)
+
+Start PostgreSQL and Mailpit with `podman compose up -d db mailpit` (or Docker).
+Run the backend **on the host** with the development environment described above:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE='dev'
+$env:DATABASE_URL='jdbc:postgresql://127.0.0.1:5433/superpont'
+$env:SCORING_DEMO_ENABLED='true'
+cd backend
+.\gradlew.bat bootRun
+```
+
+Keep `DATABASE_USERNAME` and `DATABASE_PASSWORD` set for your local database, and
+run the frontend normally. Spring does not read `.env` files automatically.
+Sign in at http://localhost:5173/login with **punctaj@demo.example.test** and
+**DemoPunctaj2026!**. These credentials are for local development only.
+In **Meciuri**, select **Demo punctaj → Exemple de punctaj → Etapa 1**.
+The same results appear in **Pronosticurile mele**, the ticket summary, and
+**Clasament → Demo punctaj → Demo punctaj** (the account's predictions).
+
+The eight completed predictions show 10, 9, 8, 6, 5, 4, 3 and 0 points, evaluated
+by the normal backend scoring implementation. There is also a future prediction
+and a completed match without a prediction. Other accounts cannot see the future
+prediction's score; the dedicated account enables hiding until kickoff.
+
+The loader is disabled by default, requires `dev` without `prod`, and rejects
+non-loopback database URLs, including Neon and the Compose hostname `db`. It is
+intentionally for the host backend connected to the local database port. No email
+is sent. Stable IDs prevent duplicates and preserve existing accounts and saved
+predictions. Only demo season dates and the demo future fixture's kickoff refresh
+at initialization (seven days ahead). Demo results never enter SuperLiga totals,
+and the demo account is scoped to its own season's leaderboard.
+Setting `SCORING_DEMO_ENABLED=false` stops further initialization; existing demo
+records remain in the local database. No demonstration data is in production
+migrations; V16 only adds the empty leaderboard scope table.
+
 ## Test the frontend and API together
 
 1. Start the local Compose stack. Its backend uses `SPRING_PROFILES_ACTIVE=dev`,
@@ -76,9 +113,15 @@ Localhost database and CORS defaults exist only in the `dev` profile.
 3. Open [Super Pont](http://localhost:5173). Choose a competition, season, and
    round. The schedule comes from the backend's read endpoints, including its
    configured phases; an unseeded database shows an empty state.
-4. Sign in and save a prediction for a future match. Change rounds and return, reload,
+4. Sign in, enter both scores for a future match, and wait for **Salvat**. Valid
+   scores save automatically 500 ms after the last edit; no save button is needed.
+   Change rounds and return, reload,
    or sign into the same account in another browser. The saved score appears in each
    session. Legacy browser-local scores stay in browser storage.
+   Unsaved changes trigger a navigation warning. Failed writes keep the draft and
+   require **Reîncearcă**, which reads the current server prediction before deciding
+   whether another replacement is needed. Closing the browser does not guarantee
+   a save. Clearing fields does not delete a saved prediction; use explicit deletion.
 5. To check recovery, stop the backend, reload the frontend, and confirm it shows
    an error. Start the backend again and click **Reîncearcă**.
 
@@ -87,6 +130,45 @@ For a host-run frontend, set `VITE_API_URL=http://localhost:8080` in its ignored
 Spring already allows the exact origin in `FRONTEND_URL`; for the default Vite
 URL use `http://localhost:5173`. If you change the frontend hostname or port,
 update `FRONTEND_URL` and restart the backend. No Vite proxy is needed.
+
+## Persistent login (Ține-mă minte)
+
+The login checkbox is off by default. `POST /api/auth/login` accepts the optional
+JSON boolean `rememberMe`; omitting it keeps the ordinary in-memory session.
+Opting in creates a revocable device token in PostgreSQL (Flyway V15), so losing
+the Render process/session does not lose the ability to authenticate. No password
+or authentication token is placed in browser storage or returned as JSON.
+
+`SP_REMEMBER` is host-only, HttpOnly, SameSite=Lax, scoped to `/api`, and has a
+maximum age of 30 days. It follows the existing session-cookie Secure setting:
+HTTP development remains supported; `prod` forces Secure and rejects insecure
+overrides. Production browsers must use the existing Vercel `/api` proxy, rather
+than calling a different site directly. No additional environment secret is needed:
+the random Spring provider key is internal to the current process; persistent
+credentials are independently validated against the database after every restart.
+
+Secrets are independent 256-bit random values, stored only as SHA-256 hashes.
+Restoration locks the account and device row, loads the current role and checks
+verification, `users.active`, password version, revocation and expiry. Rotation
+retains the previous hash for 60 seconds so concurrent tabs restore without
+invalidating each other; only the request which rotates sends a replacement cookie.
+No additional generation is issued during this window. This briefly permits replay
+of the previous secret; it never bypasses revocation or the original 30-day expiry.
+Stale restoration responses do not delete a newer browser cookie. Password login
+starts a new explicit 30-day period; rotation alone cannot extend it.
+
+Logout requires CSRF and revokes the current device, invalidates the session and
+clears both cookies. Password change/reset revoke all device tokens in the same
+transaction as the password-version update. Remembered sessions also check device
+revocation and absolute expiry on subsequent requests. They can read/save/delete
+predictions using fresh session-backed CSRF, but password changes and administrative
+writes require password login again; settings link to the existing login form.
+
+Expired/revoked rows are removed hourly and opportunistically during token issue
+or restoration (at most once per hour per process). Correctness does not depend on
+the scheduler: expiry is checked on every use. Initial session verification waits
+up to 90 seconds; network/server errors leave authentication unknown and offer a
+safe read-only retry. Only a confirmed 401 is treated as anonymous.
 
 ## Test accounts locally
 

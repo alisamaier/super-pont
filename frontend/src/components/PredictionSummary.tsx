@@ -1,28 +1,19 @@
-import { Check, ClipboardList, Save } from "lucide-react";
+import { Check, ClipboardList } from "lucide-react";
 import type { Fixture, SavedPredictions } from "../types";
-import { TeamBadge } from "./TeamBadge";
+import { PredictionPoints } from "./PredictionPoints";
 
 export function PredictionSummary({
   saved,
   fixtures,
   roundLabel,
   competitionName,
-  unsavedCount,
-  canSave,
-  onSaveAll,
 }: {
   saved: SavedPredictions;
   fixtures: readonly Fixture[];
   roundLabel: string;
   competitionName: string;
-  unsavedCount: number;
-  canSave: boolean;
-  onSaveAll: () => void;
 }) {
   const count = Object.keys(saved).length;
-  const credits = [...new Set(fixtures.filter((fixture) => saved[fixture.id])
-    .flatMap((fixture) => [fixture.home, fixture.away])
-    .filter((team) => team.logoUrl && team.logoCredit).map((team) => team.logoCredit!))];
   return (
     <aside
       className="prediction-sidebar"
@@ -62,17 +53,9 @@ export function PredictionSummary({
           "Fiecare meci, o nouă inspirație."
         )}
       </div>
-      <button
-        className="primary-button save-all"
-        onClick={onSaveAll}
-        disabled={!canSave}
-      >
-        <Save size={16} />
-        Salvează toate{unsavedCount > 0 && <span>{unsavedCount}</span>}
-      </button>
       <p className="device-note">
         <span className="small-dot" />
-        Pronosticurile salvate sunt disponibile în contul tău
+        Salvare automată · progresul include doar pronosticurile confirmate
       </p>
       <div className="sidebar-saved">
         <div className="section-eyebrow">PRONOSTICURILE TALE</div>
@@ -88,25 +71,14 @@ export function PredictionSummary({
               const { home, away, result } = saved[fixture.id];
               return (
                 <div className="saved-line" key={fixture.id}>
-                  <span className="saved-team"><TeamBadge team={fixture.home} compact />{fixture.home.shortName}</span>
+                  <span className="saved-match">{fixture.home.shortName} – {fixture.away.shortName}</span>
                   <strong>{home}<span>:</span>{away}</strong>
-                  <span className="saved-team"><TeamBadge team={fixture.away} compact />{fixture.away.shortName}</span>
-                  <div className="saved-result">
-                    {result === null ? (
-                      <span>În așteptare</span>
-                    ) : (
-                      <>
-                        <span>Scor final {result.home}–{result.away}</span>
-                        <strong>{result.points} {result.points === 1 ? "punct" : "puncte"}</strong>
-                      </>
-                    )}
-                  </div>
+                  <PredictionPoints result={result} finished={fixture.status === "FINISHED"} />
                 </div>
               );
             })
         )}
       </div>
-      {credits.length > 0 && <div className="summary-logo-credits">{credits.map((credit) => <p key={credit}>{credit}</p>)}</div>}
     </aside>
   );
 }

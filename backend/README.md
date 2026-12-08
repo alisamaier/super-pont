@@ -279,6 +279,10 @@ season dates overlap, the latest start date wins. With no current season or
 registered accounts, the page is empty. Every registered account appears in the
 current-season leaderboard, including accounts without predictions or evaluated
 results, starting at zero points. New registrations appear on the next read.
+Accounts explicitly restricted through `leaderboard_account_scopes` appear only
+in their allowed seasons. The local scoring demo uses this for its dedicated
+account so it does not change SuperLiga participants, ranks or page totals.
+Ordinary accounts have no scope rows and retain their existing behavior.
 
 Points come from the current final results in that season. Users with the same
 total share a rank (for example 1, 2, 2, 4). Totals and ranks are calculated
@@ -288,7 +292,7 @@ case-insensitive display name ascending and stable user UUID ascending.
 Rank applies across pages, including ties at page boundaries.
 
 The response is `PageView`: `items`, zero-based `page`, `size`, `totalElements`
-(all registered users), and `totalPages`. The default size is 20. Negative
+(all eligible registered users), and `totalPages`. The default size is 20. Negative
 pages, noninteger parameters, and sizes outside 1–100 return `400`.
 An out-of-range page returns empty `items` and the actual totals, allowing the
 client to navigate to the last available page.
@@ -304,7 +308,7 @@ same pagination and visibility rules as the SuperLiga route below.
 `GET /api/leaderboard/superliga/users/{userId}/predictions?page=0&size=20`
 also requires a signed-in session and returns the selected user's display name, competition and season names and IDs,
 current-season `totalPoints`, `serverTime`, and a `predictions` page.
-Matchdays appear in reverse phase and round order, with later kickoffs first.
+Predictions are ordered by kickoff ascending, then match UUID ascending, before pagination.
 An unknown user or missing current season returns `404`.
 
 Each prediction includes the teams, match and round IDs, round and phase labels,
@@ -320,7 +324,7 @@ after logout. Send the session cookie from the frontend. Responses use `no-store
 and each request reads the owner's persisted preference.
 
 `result` is `null` while evaluation is pending. A finished match with both
-scores returns `result: {"homeScore":5,"awayScore":0,"points":10}`. Zero points
+scores returns `result: {"homeScore":5,"awayScore":0,"points":10,"outcomePoints":5,"accuracyBonus":5,"category":"EXACT_SCORE"}`. Zero points
 are an evaluated result. The total and evaluation use the existing scoring
 formula and the latest stored match results.
 
@@ -330,7 +334,11 @@ formula and the latest stored match results.
 Each item contains `id`, `matchId`, `homeScore`, `awayScore`, `createdAt`, and
 `updatedAt`. Reads still include predictions after kickoff. The `result` field
 is `null` until the match is `FINISHED` with both scores. It then contains the
-final `homeScore`, `awayScore` and total `points` (0–10). Each read uses the
+final `homeScore`, `awayScore`, total `points` (0–10), `outcomePoints` (0 or 5),
+`accuracyBonus` (0–5) and `category` (`EXACT_SCORE`, `CORRECT_RESULT`,
+`PRECISION_BONUS`, `ZERO`). These fields come from the same existing scoring
+implementation; the frontend only renders them. No evaluation is returned for
+unfinished matches or hidden predictions. Each read uses the
 current result from the match, including any corrections submitted through
 `PUT /api/matches/{id}/result`.
 
@@ -427,6 +435,37 @@ Configuration: `TEAM_LOGO_CACHE_DIR`, `TEAM_LOGO_AUTOMATIC_ENABLED` (false),
 Automatic missing-image checks run independently from optional match sync, share
 its database lease and Retry-After, and never run in builds/tests. For local setup
 and the secure PowerShell import command, see the root README's Team logos section.
+
+## Persistent authentication
+
+Flyway V15 adds `users.active` (existing accounts default to active) and
+`persistent_logins`, containing per-device selector IDs, current/previous token
+hashes, password versions and immutable absolute expiry timestamps. Login accepts
+`rememberMe: true` to opt in for 30 days. `/api/users/me` includes the non-secret
+boolean `remembered`, allowing the UI to request password reauthentication for
+sensitive operations. A remembered session otherwise uses the existing API and CSRF
+contract. Sensitive writes return `403` with
+`code: PASSWORD_REAUTHENTICATION_REQUIRED`, preserving the session.
+
+The implementation uses Spring Security's `AbstractRememberMeServices`,
+`RememberMeAuthenticationFilter`, `RememberMeAuthenticationProvider`, session
+fixation strategy and security-context repository. Its repository lifecycle stores
+hashes, coordinates concurrent restoration and enforces absolute expiry, rather
+than using the stock plaintext persistent-token repository.
+
+`PersistentLoginApiTests` uses isolated H2 with PostgreSQL compatibility mode and
+mocked mail senders. It covers session loss/recreated authentication components,
+concurrent restoration, cookie attributes, CSRF, normal prediction access,
+privilege restrictions, device logout, password changes and password reset.
+No production connection or real email is needed. See the deployment guide for
+the checks that require the hosted proxy and a real Render process restart.
+
+For an explicitly disposable PostgreSQL database, set
+`TEST_PERSISTENT_DATABASE_URL`, `TEST_PERSISTENT_DATABASE_USERNAME` and
+`TEST_PERSISTENT_DATABASE_PASSWORD`, then run
+`./gradlew test --tests '*PersistentLoginApiTests' --rerun-tasks`.
+These tests delete all users and predictions in that test database; never point
+these overrides at production or at a developer database with data to preserve.
 
 ## Hosted test configuration
 
