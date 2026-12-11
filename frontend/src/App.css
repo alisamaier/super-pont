@@ -504,11 +504,6 @@ a svg {
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.prediction-status {
-  display: flex;
-  flex-wrap: wrap;
-  padding: 12px 14px 0;
-}
 .prediction-badge {
   display: inline-flex;
   align-items: center;
@@ -523,20 +518,12 @@ a svg {
 .match-state svg {
   flex-shrink: 0;
 }
-.saved-state {
-  color: var(--lime);
-  background: #c4f2730c;
-  border-color: #607b4566;
-}
 .closed-state {
   color: #b0bac8;
   padding: 0;
   border: 0;
   font-size: 9px;
   font-weight: 500;
-}
-.open-state {
-  color: #a4b298;
 }
 .match-teams {
   display: grid;
@@ -765,6 +752,7 @@ a svg {
   line-height: 1.6;
 }
 .autosave-feedback svg { flex-shrink: 0; }
+.autosave-feedback > span { overflow-wrap: anywhere; }
 .autosave-saved { color: var(--lime); }
 .autosave-error { color: #ffc0c7; }
 .autosave-retry {

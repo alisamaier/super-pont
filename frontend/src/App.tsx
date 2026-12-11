@@ -20,7 +20,7 @@ import {
 import { useFootballSchedule } from "./hooks/useFootballSchedule";
 import { usePredictions } from "./hooks/usePredictions";
 import { fixtureDays, matchdayLabel } from "./lib/fixtures";
-import { loginReturnPath, userPredictionsRoute } from "./lib/navigation";
+import { footballSchedulePath, loginReturnPath, userPredictionsRoute } from "./lib/navigation";
 import { isUuid } from "./lib/uuid";
 import { MatchCard } from "./components/MatchCard";
 import { LeaderboardPage } from "./components/LeaderboardPage";
@@ -143,8 +143,21 @@ function App() {
     }
   }
 
-  const catalog = useFootballSchedule();
+  const catalog = useFootballSchedule(schedulePage ? {
+    competitionId: competitionQuery,
+    roundId: location.searchParams.get("roundId"),
+  } : undefined);
   const { competition, season, round, selectedRoundId, rounds, previousRound, nextRound } = catalog;
+  const selectedCompetitionId = competition?.id;
+  useEffect(() => {
+    // Resolve both resources before filling defaults or replacing stale URL IDs.
+    // A valid requested round remains authoritative throughout loading.
+    if (!schedulePage || !selectedCompetitionId || !selectedRoundId) return;
+    const destination = footballSchedulePath(path, selectedCompetitionId, selectedRoundId);
+    if (destination === path) return;
+    window.history.replaceState(window.history.state, "", destination);
+    setPath(destination);
+  }, [schedulePage, selectedCompetitionId, selectedRoundId, path]);
   const competitionPanelId = useId();
   const competitions = catalog.competitions.data ?? [];
   const showCompetitionTabs = competition && competitions.length > 1;
@@ -229,8 +242,8 @@ function App() {
   }, [predictions.hasUnsaved]);
 
   function changeRound(id: string | undefined) {
-    if (!id || id === selectedRoundId || !confirmNavigation()) return;
-    catalog.selectRound(id);
+    if (!id || !competition || id === selectedRoundId || !rounds?.some(item => item.id === id) || !confirmNavigation()) return;
+    navigate(footballSchedulePath(path, competition.id, id), false, true);
     setDay("all");
   }
 
@@ -265,7 +278,7 @@ function App() {
               className={view === "all" && schedulePage ? "nav-item active" : "nav-item"}
               aria-pressed={view === "all" && schedulePage}
               onClick={() => {
-                if (!navigate("/")) return;
+                if (!navigate(schedulePage ? path : "/")) return;
                 setView("all");
                 setDay("all");
               }}
@@ -277,7 +290,7 @@ function App() {
               className={view === "saved" && schedulePage ? "nav-item active" : "nav-item"}
               aria-pressed={view === "saved" && schedulePage}
               onClick={() => {
-                if (!navigate("/")) return;
+                if (!navigate(schedulePage ? path : "/")) return;
                 setView("saved");
                 setDay("all");
               }}
@@ -398,7 +411,7 @@ function App() {
             panelId={competitionPanelId}
             onSelect={(id) => {
               if (id === competition.id || !confirmNavigation()) return;
-              catalog.selectCompetition(id);
+              navigate(footballSchedulePath(path, id), false, true);
               setDay("all");
             }}
           />

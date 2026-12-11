@@ -122,7 +122,7 @@ function saved() {
   return serverPredictions;
 }
 async function confirmed(index = 0) {
-  return card(index).findByText("Salvat", { selector: ".prediction-badge" });
+  return card(index).findByText("Salvat", { selector: ".autosave-feedback" });
 }
 
 describe("prediction autosave in the application", () => {
@@ -182,7 +182,7 @@ describe("prediction autosave in the application", () => {
     await renderRound();
     writeStatus = 503;
     fill(0, "99", "0");
-    expect(await card(0).findByText("Salvarea a eșuat")).toBeTruthy();
+    expect(await card(0).findByText("Pronosticurile nu au putut fi sincronizate (HTTP 503).")).toBeTruthy();
     expect(saved()).toEqual({});
     expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).value).toBe("99");
     writeStatus = 200;
@@ -200,7 +200,7 @@ describe("prediction autosave in the application", () => {
     const remove = card(0).getByRole("button", { name: "Șterge pronosticul Nord – Sud" });
     writeStatus = 503;
     fireEvent.click(remove);
-    expect(await card(0).findByText("Ștergerea a eșuat")).toBeTruthy();
+    expect(await card(0).findByText("Pronosticurile nu au putut fi sincronizate (HTTP 503).")).toBeTruthy();
     expect(saved()[fixtures[0].id]).toEqual({ home: 4, away: 3 });
     writeStatus = 200;
     fireEvent.click(card(0).getByRole("button", { name: "Reîncearcă" }));
@@ -250,7 +250,7 @@ describe("prediction autosave in the application", () => {
     fill(0, "2", "1");
     expect(await screen.findByText(/Sesiunea a expirat. Modificările/)).toBeTruthy();
     expect(saved()).toEqual({});
-    expect(screen.queryByText("Salvat", { selector: ".prediction-badge" })).toBeNull();
+    expect(screen.queryByText("Salvat", { selector: ".autosave-feedback" })).toBeNull();
     expect((card(0).getByLabelText("Scor Nord") as HTMLInputElement).disabled).toBe(true);
   });
 
@@ -442,7 +442,7 @@ describe("backend schedule integration", () => {
     fireEvent.change(final.getByLabelText("Scor Finalista B"), {
       target: { value: "2" },
     });
-    await final.findByText("Salvat", { selector: ".prediction-badge" });
+    await final.findByText("Salvat", { selector: ".autosave-feedback" });
     expect(next.disabled).toBe(true);
     expect(previous.disabled).toBe(false);
     await screen.findByRole("region", { name: "Etapa 17" });
@@ -451,12 +451,12 @@ describe("backend schedule integration", () => {
       .getByText("Etapa 17", { exact: true })).toBeTruthy();
     fireEvent.click(previous);
     await screen.findByRole("article", { name: "Nord – Sud" });
-    expect(card(0).getByText("Salvat", { selector: ".prediction-badge" })).toBeTruthy();
+    expect(card(0).getByText("Salvat", { selector: ".autosave-feedback" })).toBeTruthy();
     expect(previous.disabled).toBe(true);
     expect(next.disabled).toBe(false);
     fireEvent.click(next);
     const reopenedFinal = within(await screen.findByRole("article", { name: "Finalista A – Finalista B" }));
-    expect(reopenedFinal.getByText("Salvat", { selector: ".prediction-badge" })).toBeTruthy();
+    expect(reopenedFinal.getByText("Salvat", { selector: ".autosave-feedback" })).toBeTruthy();
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Etapă" }).value).toBe(rounds[1].id);
     fireEvent.change(screen.getByRole("combobox", { name: "Etapă" }), { target: { value: rounds[0].id } });
     await screen.findByRole("article", { name: "Nord – Sud" });

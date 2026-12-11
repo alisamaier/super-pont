@@ -108,7 +108,7 @@ it("obtains fresh CSRF for autosave after backend-restored authentication", asyn
   await waitFor(() => expect(home.disabled).toBe(false));
   fireEvent.change(home, { target: { value: "0" } });
   fireEvent.change(card.getByLabelText("Scor Sud"), { target: { value: "0" } });
-  await card.findByText("Salvat", { selector: ".prediction-badge" });
+  await card.findByText("Salvat", { selector: ".autosave-feedback" });
   const paths = fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname);
   expect(paths.indexOf("/api/users/me")).toBeLessThan(paths.indexOf("/api/auth/csrf"));
   expect(paths.indexOf("/api/auth/csrf")).toBeLessThan(paths.findIndex(path => path.endsWith("/prediction")));

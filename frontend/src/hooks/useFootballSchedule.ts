@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { footballApi } from "../api/football";
 import type { SeasonView } from "../api/types";
 import { toFixture } from "../lib/fixtures";
@@ -28,9 +27,10 @@ async function loadFixtures(selection: string, signal: AbortSignal) {
   return { roundId, fixtures: matches.map(toFixture) };
 }
 
-export function useFootballSchedule() {
-  const [competitionId, setCompetitionId] = useState("");
-  const [roundId, setRoundId] = useState("");
+export function useFootballSchedule({ competitionId, roundId }: {
+  competitionId?: string | null;
+  roundId?: string | null;
+} = {}) {
   const competitions = useResource("competitions", loadCompetitions);
   const competition =
     competitions.data?.find((item) => item.id === competitionId) ??
@@ -65,12 +65,5 @@ export function useFootballSchedule() {
     previousRound: rounds?.[roundIndex - 1],
     nextRound: rounds?.[roundIndex + 1],
     matches,
-    selectCompetition(id: string) {
-      setCompetitionId(id);
-      setRoundId("");
-    },
-    selectRound(id: string) {
-      if (rounds?.some((item) => item.id === id)) setRoundId(id);
-    },
   };
 }

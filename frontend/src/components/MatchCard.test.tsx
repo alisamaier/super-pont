@@ -23,19 +23,46 @@ describe("open predictions", () => {
     view.rerender(<MatchCard {...base} disabled />);
     expect(screen.getAllByRole<HTMLInputElement>("textbox").every(input => input.disabled)).toBe(true);
     expect(screen.queryByText("Pronostic închis")).toBeNull();
-    expect(screen.getByText("Pronostic deschis")).toBeTruthy();
+    expect(screen.queryByText("Pronostic deschis")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Completează ambele scoruri");
+    expect(document.querySelector(".prediction-status")).toBeNull();
   });
   it("shows saved feedback alongside the match status and supports editing and deletion", () => {
     const saved = { home: 2, away: 1, result: null };
     const view = render(<MatchCard {...base} saved={saved} draft={{ home: "2", away: "1" }} />);
     expect(screen.getByText("De jucat")).toBeTruthy();
-    expect(screen.getAllByText("Salvat")).toHaveLength(2);
+    expect(screen.getAllByText("Salvat")).toHaveLength(1);
+    expect(screen.getByRole("status").textContent).toBe("Salvat");
     expect(screen.getByText("Punctaj în așteptare")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Șterge pronosticul/ }));
     expect(base.onRemove).toHaveBeenCalled();
     view.rerender(<MatchCard {...base} saved={saved} draft={{ home: "3", away: "1" }} />);
     expect(screen.queryByText("Salvat")).toBeNull();
     expect(screen.getByText("Modificări nesalvate")).toBeTruthy();
+  });
+  it.each([
+    ["idle", "Completează ambele scoruri"],
+    ["waiting", "Modificări nesalvate"],
+    ["saving", "Se salvează…"],
+    ["deleting", "Se șterge…"],
+    ["error", "Salvarea a eșuatReîncearcă"],
+  ] as const)("shows only the relevant autosave feedback for %s", (saveState, message) => {
+    render(<MatchCard {...base} saveState={saveState} />);
+    expect(document.querySelectorAll(".autosave-feedback")).toHaveLength(1);
+    expect(document.querySelector(".autosave-feedback")?.textContent).toBe(message);
+    expect(screen.queryByText("Pronostic deschis")).toBeNull();
+    expect(document.querySelector(".prediction-status")).toBeNull();
+    expect(screen.getByText("De jucat")).toBeTruthy();
+  });
+  it("shows the detailed error once with a working retry action", () => {
+    const actionError = "Pronosticurile nu au putut fi sincronizate (HTTP 503).";
+    render(<MatchCard {...base} saveState="error" actionError={actionError} />);
+    expect(screen.getAllByText(actionError)).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe(`${actionError}Reîncearcă`);
+    expect(screen.queryByText("Salvarea a eșuat")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reîncearcă" }));
+    expect(base.onRetry).toHaveBeenCalled();
   });
 });
 

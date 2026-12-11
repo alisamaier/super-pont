@@ -77,13 +77,6 @@ export function MatchCard({
           {locked && <span className="prediction-badge closed-state"><LockKeyhole size={11} aria-hidden="true" /> Pronostic închis</span>}
         </div>
       </div>
-      {!locked && <div className="prediction-status" aria-live="polite">
-        {confirmed ? (
-          <span className="prediction-badge saved-state"><Check size={12} aria-hidden="true" /> Salvat</span>
-        ) : (
-          <span className="prediction-badge open-state"><PencilLine size={12} aria-hidden="true" /> Pronostic deschis</span>
-        )}
-      </div>}
       <div>
         <div className="match-teams">
           <div className="team">
@@ -159,7 +152,7 @@ export function MatchCard({
             )}
           </div>
         )}
-        {actionError && <p className="score-errors" role="alert">{actionError}</p>}
+        {locked && actionError && <p className="score-errors" role="alert">{actionError}</p>}
         {locked ? (
             <div className="closed-prediction">
               {predictionState === "ready" ? saved ? (
@@ -177,8 +170,8 @@ export function MatchCard({
         ) : <>
           {predictionState === "ready" && saved && <PredictionPoints result={null} finished={false} />}
           <div className="match-actions">
-          <div className={`autosave-feedback autosave-${state}`} role="status" aria-live="polite">
-            {state === "error" ? <><TriangleAlert size={14} aria-hidden="true" /><span>{removing ? "Ștergerea a eșuat" : "Salvarea a eșuat"}</span><button type="button" className="autosave-retry" disabled={disabled} onClick={onRetry}>Reîncearcă</button></>
+          <div className={`autosave-feedback autosave-${state}`} role={state === "error" ? "alert" : "status"} aria-live={state === "error" ? "assertive" : "polite"}>
+            {state === "error" ? <><TriangleAlert size={14} aria-hidden="true" /><span>{actionError || (removing ? "Ștergerea a eșuat" : "Salvarea a eșuat")}</span><button type="button" className="autosave-retry" disabled={disabled} onClick={onRetry}>Reîncearcă</button></>
               : state === "saving" || state === "deleting" ? <><LoaderCircle size={14} className="schedule-spinner" aria-hidden="true" />{state === "deleting" ? "Se șterge…" : "Se salvează…"}</>
               : state === "saved" && confirmed ? <><Check size={14} aria-hidden="true" />Salvat</>
               : state === "waiting" ? <><Clock3 size={14} aria-hidden="true" />Modificări nesalvate</>
