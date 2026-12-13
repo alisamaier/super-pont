@@ -145,6 +145,14 @@ export function footballResponse(input: RequestInfo | URL): Response {
       ),
     );
   if (url.pathname === "/api/competitions") return paged(competitions);
+  const selectionPath = /^\/api\/competitions\/([^/]+)\/schedule-selection$/.exec(url.pathname);
+  if (selectionPath) {
+    const today = new Date(Date.now()).toISOString().slice(0, 10);
+    const season = seasons.find(item => item.competitionId === selectionPath[1] && item.startDate <= today && item.endDate >= today);
+    return Response.json({ competitionId: selectionPath[1], seasonId: season?.id ?? null,
+      roundId: rounds.find(item => item.seasonId === season?.id)?.id ?? null,
+      serverTime: new Date(Date.now()).toISOString() });
+  }
   if (url.pathname === "/api/seasons")
     return paged(
       seasons.filter(

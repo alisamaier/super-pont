@@ -1,0 +1,28 @@
+.leaderboard-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.leaderboard-identity .leaderboard-user { min-width: 0; }
+.round-trophy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 3px;
+  flex-shrink: 0;
+  vertical-align: middle;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e8c568;
+  font-size: 11px;
+  font-weight: 700;
+}
+.round-trophy svg { flex-shrink: 0; fill: #e8c5681f; }
+.round-trophy:hover, .round-trophy[aria-expanded="true"] { color: #ffe29a; background: #e8c56812; }
+.round-trophy:focus-visible { outline: 2px solid #e8c568; outline-offset: 2px; }

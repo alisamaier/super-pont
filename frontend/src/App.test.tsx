@@ -301,10 +301,10 @@ it("shows pending, final and zero-point predictions in the ticket and refreshes 
 
 describe("season leaderboard", () => {
   const rankings = [
-    { rank: 1, userId: fixtures[0].id, displayName: "Ana", totalPoints: 18 },
-    { rank: 2, userId: fixtures[1].id, displayName: "Mara", totalPoints: 13 },
-    { rank: 2, userId: account.id, displayName: "Radu", totalPoints: 13 },
-    { rank: 4, userId: fixtures[2].id, displayName: "Vlad", totalPoints: 0 },
+    { rank: 1, userId: fixtures[0].id, displayName: "Ana", totalPoints: 18, wonRounds: [] },
+    { rank: 2, userId: fixtures[1].id, displayName: "Mara", totalPoints: 13, wonRounds: [] },
+    { rank: 2, userId: account.id, displayName: "Radu", totalPoints: 13, wonRounds: [] },
+    { rank: 4, userId: fixtures[2].id, displayName: "Vlad", totalPoints: 0, wonRounds: [] },
   ];
 
   it("opens from navigation and highlights only the signed-in user's row", async () => {

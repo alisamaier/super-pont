@@ -172,6 +172,24 @@ class FootballApiTests {
     }
 
     @Test
+    void scheduleSelectionIsPublicReadOnlyAndNotCacheable() throws Exception {
+        var now = Instant.parse("2026-11-06T15:00:00Z");
+        when(clock.instant()).thenReturn(now);
+        create("/matches", match());
+        try (var visitor = new TestHttpSession(port, mapper)) {
+            var response = visitor.request("GET", "/competitions/" + competition + "/schedule-selection", null, null);
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+            var body = mapper.readTree(response.body());
+            assertThat(body.get("competitionId").asText()).isEqualTo(competition);
+            assertThat(body.get("seasonId").asText()).isEqualTo(season);
+            assertThat(body.get("roundId").asText()).isEqualTo(round);
+            assertThat(body.get("serverTime").asText()).isEqualTo(now.toString());
+            assertThat(visitor.request("GET", "/competitions/" + UUID.randomUUID() + "/schedule-selection", null, null).statusCode()).isEqualTo(404);
+        }
+    }
+
+    @Test
     void predictionIsPrivateAndPersistsAcrossSessionsUntilDeleted() throws Exception {
         when(clock.instant()).thenReturn(Instant.parse("2026-11-06T15:00:00Z"));
         String matchId = create("/matches", match());

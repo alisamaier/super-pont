@@ -41,6 +41,8 @@ beforeEach(() => {
       return Response.json({ matchId, ...saved[matchId], result: null }, { status: 201 });
     }
     if (url.pathname === "/api/competitions") return Response.json(page([competition, ...competitions]));
+    if (url.pathname === `/api/competitions/${competition.id}/schedule-selection`) return Response.json({ competitionId: competition.id,
+      seasonId: season.id, roundId: rounds[0].id, serverTime: "2026-11-22T12:00:00Z" });
     if (url.pathname === "/api/seasons" && url.searchParams.get("competitionId") === competition.id) return Response.json(page([season]));
     if (url.pathname === `/api/seasons/${season.id}/phases`) return Response.json([phase]);
     if (url.pathname === "/api/rounds" && url.searchParams.get("seasonId") === season.id) return Response.json(page(rounds));

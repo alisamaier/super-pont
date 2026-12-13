@@ -196,6 +196,7 @@ function App() {
   const request = [
     { resource: catalog.competitions, label: "competițiile" },
     { resource: catalog.seasons, label: "sezoanele" },
+    { resource: catalog.selection, label: "programul sezonului" },
     { resource: catalog.schedule, label: "etapele" },
     { resource: catalog.matches, label: "meciurile" },
   ].find(({ resource }) => resource.loading || resource.error);
@@ -204,7 +205,7 @@ function App() {
     : !season
       ? "Această competiție nu are un sezon în desfășurare."
       : !round
-        ? "Acest sezon nu are etape."
+        ? rounds?.length ? "Această etapă nu are meciuri." : "Acest sezon nu are etape."
         : !fixtures.length
           ? "Această etapă nu are meciuri."
           : "";

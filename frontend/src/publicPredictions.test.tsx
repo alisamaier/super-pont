@@ -57,7 +57,7 @@ beforeEach(() => {
     if (url.pathname === "/api/users/me") return Response.json({ id: userId, displayName: "demo_ana", role: "USER" });
     if (url.pathname === "/api/leaderboard/superliga") {
       return Response.json({
-        ...page([{ userId, rank: 1, displayName: "Ana", totalPoints: data.totalPoints }]),
+        ...page([{ userId, rank: 1, displayName: "Ana", totalPoints: data.totalPoints, wonRounds: [] }]),
         page: Number(url.searchParams.get("page") ?? 0),
         totalPages: 2,
       });

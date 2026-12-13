@@ -15,6 +15,9 @@ public interface SeasonRepository extends JpaRepository<Season, UUID> {
 
     Page<Season> findByCompetitionId(UUID competitionId, Pageable pageable);
 
+    Optional<Season> findFirstByCompetitionIdAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDescIdAsc(
+            UUID competitionId, LocalDate latestStart, LocalDate earliestEnd);
+
     boolean existsByIdAndTeamsId(UUID id, UUID teamId);
 
     Optional<Season> findFirstByCompetitionCountryIsoCodeAndCompetitionCodeAndStartDateLessThanEqualAndEndDateGreaterThanEqualOrderByStartDateDescIdAsc(

@@ -5,6 +5,7 @@ import { useResource } from "../hooks/useResource";
 import { LoadError } from "./LoadError";
 import type { CompetitionView } from "../api/types";
 import { leaderboardPages, leaderboardPath } from "../lib/leaderboard";
+import { RoundTrophies } from "./RoundTrophies";
 
 const loadLeaderboard = (key: string, signal: AbortSignal) => {
   const [page, competitionId, seasonId] = key.split("/");
@@ -106,12 +107,15 @@ export function LeaderboardPage({ currentUserId, page, onNavigate, onRedirect,
                     <tr key={row.userId} aria-current={isCurrentUser ? "true" : undefined}>
                       <td>{row.rank}</td>
                       <th scope="row">
+                        <span className="leaderboard-identity">
                         <a className="leaderboard-user"
                           href={pagePath(page).replace("/clasament", `/clasament/utilizatori/${row.userId}`)}
                           onClick={(event) => onNavigate(event,
                             pagePath(page).replace("/clasament", `/clasament/utilizatori/${row.userId}`))}>
                           {row.displayName}
                         </a>
+                        <RoundTrophies wins={row.wonRounds} />
+                        </span>
                         {isCurrentUser && <span className="leaderboard-self">Tu</span>}
                       </th>
                       <td><strong>{row.totalPoints}</strong></td>

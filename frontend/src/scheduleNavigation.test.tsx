@@ -148,3 +148,81 @@ it("keeps the current selection when clicking the matches navigation", async () 
   await selected(1, "Finalista A – Finalista B");
   expect(window.location.search).toBe(`?${secondSelection}`);
 });
+
+it("uses the server default instead of round order or the device date and initializes history with replace", async () => {
+  vi.mocked(Date.now).mockReturnValue(Date.parse("2030-01-01T00:00:00Z"));
+  const original = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (input, init) => {
+    if (new URL(String(input)).pathname === `/api/competitions/${competitions[0].id}/schedule-selection`) {
+      return Response.json({ competitionId: competitions[0].id, seasonId: rounds[1].seasonId,
+        roundId: rounds[1].id, serverTime: "2026-11-06T22:30:00Z" });
+    }
+    return original(input, init);
+  });
+  const push = vi.spyOn(window.history, "pushState");
+  const replace = vi.spyOn(window.history, "replaceState");
+  render(<App />);
+  await selected(1, "Finalista A – Finalista B");
+  expect(window.location.search).toBe(`?${secondSelection}`);
+  expect(push).not.toHaveBeenCalled();
+  expect(replace).toHaveBeenCalledTimes(1);
+});
+
+it("shows the existing empty state when the season has no eligible match", async () => {
+  const original = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (input, init) => {
+    if (new URL(String(input)).pathname.endsWith("/schedule-selection")) return Response.json({
+      competitionId: competitions[0].id, seasonId: rounds[0].seasonId, roundId: null,
+      serverTime: "2026-11-01T18:00:00Z",
+    });
+    return original(input, init);
+  });
+  render(<App />);
+  await screen.findByText("Această etapă nu are meciuri.");
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Etapă" }).value).toBe("");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Etapa următoare" }).disabled).toBe(true);
+  expect(screen.queryByRole("complementary", { name: "Rezumatul pronosticurilor" })).toBeNull();
+});
+
+it("ignores a late default response after another competition is selected", async () => {
+  let release!: (response: Response) => void;
+  let signal: AbortSignal | null | undefined;
+  const original = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation((input, init) => {
+    if (new URL(String(input)).pathname === `/api/competitions/${competitions[0].id}/schedule-selection`) {
+      signal = init?.signal;
+      return new Promise(resolve => { release = resolve; });
+    }
+    return original(input, init);
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("tab", { name: competitions[1].name }));
+  await selected(3, "Echipa de cupă – Oaspeți de cupă");
+  expect(signal?.aborted).toBe(true);
+  await act(async () => release(Response.json({ competitionId: competitions[0].id,
+    seasonId: rounds[1].seasonId, roundId: rounds[1].id, serverTime: "2026-11-01T18:00:00Z" })));
+  await selected(3, "Echipa de cupă – Oaspeți de cupă");
+  expect(new URLSearchParams(window.location.search).get("roundId")).toBe(rounds[3].id);
+});
+
+it("does not refresh the default or switch rounds while a prediction is being edited", async () => {
+  const original = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/users/me") return Response.json({ id: "20000000-0000-0000-0000-000000000002",
+      displayName: "Fan", email: "fan@example.test", role: "USER" });
+    if (url.pathname === "/api/predictions/me") return Response.json(page([]));
+    return original(input, init);
+  });
+  render(<App />);
+  await selected(0, "Nord – Sud");
+  const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Scor Nord" });
+  await waitFor(() => expect(input.disabled).toBe(false));
+  fireEvent.change(input, { target: { value: "2" } });
+  vi.mocked(Date.now).mockReturnValue(Date.parse("2026-11-06T18:00:00Z"));
+  fireEvent.focus(window);
+  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => new URL(String(url)).pathname === "/api/predictions/me").length).toBeGreaterThan(1));
+  await selected(0, "Nord – Sud");
+  expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/schedule-selection"))).toHaveLength(1);
+});

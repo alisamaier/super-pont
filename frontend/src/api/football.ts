@@ -10,7 +10,9 @@ import {
   type MatchView,
   type PhaseView,
   type RoundView,
+  type RoundWin,
   type SeasonView,
+  type ScheduleSelection,
   type TeamView,
 } from "./types";
 
@@ -86,6 +88,12 @@ function isMatch(value: unknown): value is MatchView {
   );
 }
 
+function isRoundWin(value: unknown): value is RoundWin {
+  return isRecord(value) && [value.competitionId, value.seasonId, value.phaseId, value.roundId].every(isUuid)
+    && typeof value.phaseName === "string" && Number.isInteger(value.phasePosition)
+    && Number.isInteger(value.roundNumber) && typeof value.phaseRequired === "boolean";
+}
+
 function isLeaderboardRow(value: unknown): value is LeaderboardRow {
   return (
     isRecord(value) &&
@@ -96,7 +104,7 @@ function isLeaderboardRow(value: unknown): value is LeaderboardRow {
     typeof value.displayName === "string" &&
     typeof value.totalPoints === "number" &&
     Number.isSafeInteger(value.totalPoints) &&
-    value.totalPoints >= 0
+    value.totalPoints >= 0 && Array.isArray(value.wonRounds) && value.wonRounds.every(isRoundWin)
   );
 }
 
@@ -134,6 +142,16 @@ function list<T>(
 }
 
 export const footballApi = {
+  async scheduleSelection(competitionId: string, signal: AbortSignal): Promise<ScheduleSelection> {
+    const value = await getJson(`/competitions/${encodeURIComponent(competitionId)}/schedule-selection`, signal, { cache: "no-store" });
+    if (!isRecord(value) || value.competitionId !== competitionId
+      || (value.seasonId !== null && !isUuid(value.seasonId))
+      || (value.roundId !== null && (!isUuid(value.roundId) || value.seasonId === null))
+      || typeof value.serverTime !== "string" || !Number.isFinite(Date.parse(value.serverTime))) {
+      throw new Error(invalidResponse);
+    }
+    return value as unknown as ScheduleSelection;
+  },
   competitions: (signal: AbortSignal) =>
     list("/competitions", {}, isCompetition, signal),
   seasons: (competitionId: string, signal: AbortSignal) =>

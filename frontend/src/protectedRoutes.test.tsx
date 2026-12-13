@@ -34,7 +34,7 @@ beforeEach(() => {
         await protectedWait;
         if (protectedStatus !== 200) return new Response(null, { status: protectedStatus });
         return signedIn ? Response.json({
-          items: [{ userId: otherUser, rank: 1, displayName: "Ana", totalPoints: 18 }],
+          items: [{ userId: otherUser, rank: 1, displayName: "Ana", totalPoints: 18, wonRounds: [] }],
           page: Number(url.searchParams.get("page")), size: 20, totalElements: 61, totalPages: 4,
         }) : new Response(null, { status: 401 });
       case `/api/leaderboard/superliga/users/${otherUser}/predictions`:

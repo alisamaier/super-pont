@@ -5,6 +5,38 @@ JPA; Flyway owns schema changes and Hibernate only validates the schema.
 
 ## Model
 
+Leaderboard rows include `wonRounds`, an array containing `competitionId`,
+`seasonId`, `phaseId`, `phaseName`, `phasePosition`, `roundId`, `roundNumber`
+and `phaseRequired` for each won stage. Empty arrays mean no awards.
+Only the selected competition and season are included. `phaseRequired` flags
+duplicate round numbers across the season's phases; entries are ordered by
+round number, phase position and stable UUID. User association uses `userId`.
+
+Round winners are computed in the leaderboard's read-only, repeatable-read
+transaction using the existing `PredictionScoring` evaluation across every
+participant, before paging the displayed rows. All non-cancelled matches must
+be `FINISHED` with valid final scores. Postponed, live and unconfirmed results
+block completion. Cancelled matches do not contribute. A stage with no eligible
+matches or no evaluated predictions has no winner; otherwise every participant
+tied for its highest score wins, including ties at zero. Awards do not affect
+standings or points. There is no stored award or cache: sync, result corrections
+and status changes are reflected on the next read, without duplicate grants or
+stale trophies. See [local examples](../README.md#local-round-winner-trophies-explicit-opt-in).
+
+`GET /api/competitions/{id}/schedule-selection` is a public, read-only, uncached
+lookup returning `competitionId`, `seasonId`, `roundId` and `serverTime`.
+The server's UTC clock selects the current season (latest start date, UUID tie-break).
+Across all its matches, the default is the round of the nearest strictly future
+`SCHEDULED` kickoff. Confirmed rescheduling uses the updated kickoff and
+`SCHEDULED` status; `POSTPONED` alone does not confirm a new date. If none exists,
+the latest kickoff at or before server time is used, excluding `CANCELLED`,
+`POSTPONED` and `UNKNOWN`. Ties use match UUID, never round number or API order.
+No eligible match yields `roundId: null`; no current season also yields
+`seasonId: null`. Missing competitions return `404`. The lookup queries the
+whole season before limiting its result, independently of list pagination.
+The frontend respects valid explicit URL rounds, initializes defaults with
+`replaceState`, and does not periodically recalculate selection during editing.
+
 The Java code uses package-by-feature organization under `ro.superpont.football`:
 `country`, `competition`, `team`, `season`, `phase`, `round` and `match`. Each
 feature organizes its classes into `controller`, `service`, `repository`,

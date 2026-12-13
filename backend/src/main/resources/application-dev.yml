@@ -18,6 +18,7 @@ spring:
 app:
   demo:
     scoring-enabled: ${SCORING_DEMO_ENABLED:false}
+    round-winners-enabled: ${ROUND_WINNERS_DEMO_ENABLED:false}
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   auth:
     rate-limit:

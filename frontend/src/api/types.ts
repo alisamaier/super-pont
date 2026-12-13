@@ -11,6 +11,18 @@ export interface LeaderboardRow {
   userId: string;
   displayName: string;
   totalPoints: number;
+  wonRounds: RoundWin[];
+}
+
+export interface RoundWin {
+  competitionId: string;
+  seasonId: string;
+  phaseId: string;
+  phaseName: string;
+  phasePosition: number;
+  roundId: string;
+  roundNumber: number;
+  phaseRequired: boolean;
 }
 
 export interface CompetitionView {
@@ -26,6 +38,13 @@ export interface SeasonView {
   name: string;
   startDate: string;
   endDate: string;
+}
+
+export interface ScheduleSelection {
+  competitionId: string;
+  seasonId: string | null;
+  roundId: string | null;
+  serverTime: string;
 }
 
 export interface PhaseView {

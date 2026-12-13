@@ -158,6 +158,41 @@ class SportStatsSyncTests {
         }
     }
 
+    @Test void roundTrophiesFollowSyncCorrectionsRerunsAndReopenedResults() throws Exception {
+        var row = changed("m93hu");
+        batch(List.of(row)); sync.sync(FROM, TO);
+        var matchId = id("football_matches", "m93hu");
+        try (var owner = login()) {
+            assertThat(owner.request("PUT", "/matches/" + matchId + "/prediction", Map.of("homeScore",2,"awayScore",1), owner.csrf()).statusCode()).isEqualTo(201);
+            var other = users.findByEmail("demo_ana@leaderboard.example.test").orElseThrow();
+            jdbc.update("INSERT INTO predictions (id,user_id,match_id,home_score,away_score,created_at,updated_at) VALUES (?,?,?,0,0,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)", UUID.randomUUID(), other.getId(), matchId);
+            row.put("status_code", "final").put("status", "FT");
+            ((ObjectNode)row.get("home_team")).put("score",2);
+            ((ObjectNode)row.get("away_team")).put("score",1);
+            sync.sync(FROM, TO);
+            assertThat(trophies(owner, userId).size()).isEqualTo(1);
+            assertThat(trophies(owner, other.getId()).size()).isZero();
+            sync.sync(FROM, TO);
+            assertThat(trophies(owner, userId).size()).isEqualTo(1);
+            ((ObjectNode)row.get("home_team")).put("score",0);
+            ((ObjectNode)row.get("away_team")).put("score",0);
+            sync.sync(FROM, TO);
+            assertThat(trophies(owner, userId).size()).isZero();
+            assertThat(trophies(owner, other.getId()).size()).isEqualTo(1);
+            row.put("status_code", "postponed"); sync.sync(FROM, TO);
+            assertThat(trophies(owner, userId).size()).isZero();
+            assertThat(trophies(owner, other.getId()).size()).isZero();
+        }
+    }
+
+    private JsonNode trophies(TestHttpSession session, UUID user) throws Exception {
+        var response = session.request("GET", "/leaderboard?competitionId=" + id("competitions", "l60")
+                + "&seasonId=" + id("seasons", "2026/2027") + "&size=100", null, null);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        for (var item : json.readTree(response.body()).get("items")) if (item.get("userId").asText().equals(user.toString())) return item.get("wonRounds");
+        throw new AssertionError("Missing participant " + user);
+    }
+
     @Test
     void roundsAreScopedByCompetitionSeasonDivisionAndPhaseAndUnknownDivisionsAreNotGuessed() {
         var regular = changed("m93hs");

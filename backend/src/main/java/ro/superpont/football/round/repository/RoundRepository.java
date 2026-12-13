@@ -11,4 +11,7 @@ public interface RoundRepository extends JpaRepository<Round, UUID> {
     Optional<Round> findByProviderAndPhaseIdAndExternalId(String provider, UUID phaseId, String externalId);
 
     Page<Round> findBySeasonId(UUID seasonId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "phase")
+    List<Round> findAllBySeasonId(UUID seasonId);
 }

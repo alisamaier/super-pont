@@ -103,6 +103,40 @@ Setting `SCORING_DEMO_ENABLED=false` stops further initialization; existing demo
 records remain in the local database. No demonstration data is in production
 migrations; V16 only adds the empty leaderboard scope table.
 
+## Local round-winner trophies (explicit opt-in)
+
+Use the same host-run, loopback development database setup described above.
+From the repository root, start the backend with the demo enabled:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE='dev'
+$env:ROUND_WINNERS_DEMO_ENABLED='true'
+cd backend
+.\gradlew.bat bootRun
+```
+
+Start the frontend normally in a separate terminal.
+Sign in at http://localhost:5173/login with **ana@trofee.example.test** and
+**DemoTrofee2026!**, then open **Clasament → Demo trofee**.
+All four accounts use that local-only password:
+
+| Account | Visible example |
+| --- | --- |
+| `ana@trofee.example.test` | Wins stage 16 alone and shares regular-season stage 19: one trophy marked 2. |
+| `bogdan@trofee.example.test` | Shares regular-season stage 19 with Ana: one trophy. |
+| `clara@trofee.example.test` | Wins play-off stage 19: a separate phase, one trophy. |
+| `dan@trofee.example.test` | Leads the evaluated portion of unfinished stage 20, but has no trophy. |
+
+In **Meciuri → Demo trofee**, stage 20 includes a postponed match; stage 21 has
+only a cancelled match, and stage 22 has no predictions. None awards a trophy.
+Repeated startup preserves demo results and predictions and adds no duplicates.
+This loader is off by default, requires `dev` without `prod`, checks for a local
+database before writing, and uses separate stable IDs and leaderboard account
+scopes. It sends no email and adds no production migration or precomputed award.
+Setting `ROUND_WINNERS_DEMO_ENABLED=false` stops initialization; existing local
+examples remain. Normal result corrections and sync update trophies on the next
+leaderboard read; the open leaderboard also refreshes on focus and periodically.
+
 ## Test the frontend and API together
 
 1. Start the local Compose stack. Its backend uses `SPRING_PROFILES_ACTIVE=dev`,

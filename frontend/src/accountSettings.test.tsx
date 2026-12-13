@@ -58,7 +58,7 @@ beforeEach(() => {
         signedIn = false;
         return new Response(null, { status: 204 });
       }
-      case "/api/leaderboard/superliga": return Response.json(page([{ rank: 1, userId: account.id, displayName: profileName, totalPoints: 10 }], 0, 20));
+      case "/api/leaderboard/superliga": return Response.json(page([{ rank: 1, userId: account.id, displayName: profileName, totalPoints: 10, wonRounds: [] }], 0, 20));
       case `/api/leaderboard/superliga/users/${account.id}/predictions`: return Response.json({
         displayName: profileName, competitionId: "10000000-0000-0000-0000-000000000002", competitionName: "SuperLiga",
         seasonId: "10000000-0000-0000-0000-000000000003", seasonName: "2026/2027", totalPoints: 10,

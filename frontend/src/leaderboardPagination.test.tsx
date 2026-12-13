@@ -2,14 +2,16 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
 import { competitions, footballResponse, page, seasons } from "./api/football.test-data";
+import type { LeaderboardRow } from "./api/types";
 import { leaderboardPages } from "./lib/leaderboard";
 
 const accountId = "30000000-0000-0000-0000-000000000016";
-const rows = Array.from({ length: 45 }, (_, index) => ({
+const rows: LeaderboardRow[] = Array.from({ length: 45 }, (_, index) => ({
   userId: index === 20 ? accountId : `40000000-0000-0000-0000-${String(index + 1).padStart(12, "0")}`,
   displayName: `Participant ${index + 1}`,
   rank: index < 5 ? index + 1 : index === 44 ? 45 : 6,
   totalPoints: index < 5 ? 18 - index : index === 44 ? 0 : 1,
+  wonRounds: [],
 }));
 const fetcher = vi.fn<typeof fetch>();
 let count: number;
@@ -164,4 +166,25 @@ it("uses a compact page range at both ends and in the middle", () => {
   expect(leaderboardPages(0, 100)).toEqual([0, 1, 2, 3, 4, "end-gap", 99]);
   expect(leaderboardPages(49, 100)).toEqual([0, "start-gap", 48, 49, 50, "end-gap", 99]);
   expect(leaderboardPages(99, 100)).toEqual([0, "start-gap", 95, 96, 97, 98, 99]);
+});
+
+it("renders trophies from the selected season on the right page without changing totals or rank", async () => {
+  const trophy = { competitionId: competitions[1].id, seasonId: seasons[2].id,
+    phaseId: "00000000-0000-4000-8000-000000000023", phaseName: "Finală", phasePosition: 1,
+    roundId: "00000000-0000-4000-8000-000000000033", roundNumber: 19, phaseRequired: false };
+  window.history.replaceState(null, "", `/clasament?competitionId=${competitions[1].id}&seasonId=${seasons[2].id}&page=1`);
+  rows[20].wonRounds = [trophy];
+  try {
+    render(<App />);
+    const self = await screen.findByRole("link", { name: "Participant 21" });
+    const row = within(self.closest("tr")!);
+    expect(row.getByRole("cell", { name: "6" })).toBeTruthy();
+    expect(row.getByRole("cell", { name: "1" })).toBeTruthy();
+    fireEvent.click(row.getByRole("button", { name: "Etapă câștigată" }));
+    expect(screen.getByRole("tooltip").textContent).toBe("Câștigător etapa 19");
+    fireEvent.click(screen.getByRole("link", { name: "Pagina 1" }));
+    await screen.findByText("1–20 din 45 de utilizatori");
+    expect(screen.queryByRole("button", { name: "Etapă câștigată" })).toBeNull();
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  } finally { rows[20].wonRounds = []; }
 });

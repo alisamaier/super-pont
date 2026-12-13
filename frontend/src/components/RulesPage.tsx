@@ -86,6 +86,7 @@ export function RulesPage({ hash }: { hash: string }) {
         <h2 id="clasament-title">Clasamentul</h2>
         <p>Clasamentul adună punctele din sezonul curent al competiției selectate. Apar toți utilizatorii, inclusiv cei fără pronosticuri sau cu <strong>0 puncte</strong>.</p>
         <p>Utilizatorii cu același număr de puncte ocupă același loc. De exemplu, dacă doi utilizatori împart locul 2, următorul ocupă locul 4, deoarece trei utilizatori sunt înaintea lui.</p>
+        <p>Trofeul etapei se acordă pentru cel mai mare punctaj al unei etape finalizate. La egalitate, îl primesc toți utilizatorii de pe primul loc. Trofeul nu adaugă puncte în clasament.</p>
       </section>
 
       <section className="rules-section" aria-labelledby="rezultate-title">

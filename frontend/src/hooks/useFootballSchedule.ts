@@ -1,5 +1,4 @@
 import { footballApi } from "../api/football";
-import type { SeasonView } from "../api/types";
 import { toFixture } from "../lib/fixtures";
 import { useResource } from "./useResource";
 
@@ -36,14 +35,12 @@ export function useFootballSchedule({ competitionId, roundId }: {
     competitions.data?.find((item) => item.id === competitionId) ??
     competitions.data?.[0];
   const seasons = useResource(competition?.id, footballApi.seasons);
-  const today = new Date(Date.now()).toISOString().slice(0, 10);
-  const season = seasons.data?.reduce<SeasonView | undefined>((latest, item) => {
-    if (item.startDate > today || item.endDate < today) return latest;
-    return !latest || item.startDate > latest.startDate ? item : latest;
-  }, undefined);
+  const selection = useResource(competition?.id, footballApi.scheduleSelection);
+  const season = seasons.data?.find(item => item.id === selection.data?.seasonId);
   const schedule = useResource(season?.id, loadSchedule);
   const rounds = schedule.data?.rounds;
-  const selectedRoundId = rounds?.find((item) => item.id === roundId)?.id ?? rounds?.[0]?.id;
+  const selectedRoundId = rounds?.find((item) => item.id === roundId)?.id
+    ?? rounds?.find((item) => item.id === selection.data?.roundId)?.id;
   const roundIndex = rounds?.findIndex((item) => item.id === selectedRoundId) ?? -1;
   const round = rounds?.[roundIndex];
   const loadedMatches = useResource(
@@ -57,13 +54,14 @@ export function useFootballSchedule({ competitionId, roundId }: {
     competitions,
     competition,
     seasons,
+    selection,
     season,
     schedule,
     round,
     rounds,
     selectedRoundId,
     previousRound: rounds?.[roundIndex - 1],
-    nextRound: rounds?.[roundIndex + 1],
+    nextRound: roundIndex >= 0 ? rounds?.[roundIndex + 1] : undefined,
     matches,
   };
 }
