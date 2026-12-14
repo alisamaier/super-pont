@@ -126,6 +126,46 @@ it("registers, signs in, restores the session on reload and signs out", async ()
   expect(localStorage.length).toBe(0);
 });
 
+it.each([0, 1, 2])("signs in after %s password visibility toggles without submitting early or changing the password", async toggles => {
+  window.history.replaceState(null, "", "/login");
+  render(<App />);
+  await screen.findByRole("link", { name: "Cont nou" });
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Intră în cont" });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  const password = screen.getByLabelText<HTMLInputElement>("Parolă");
+  expect(password.type).toBe("password");
+  fireEvent.change(screen.getByLabelText("Adresă de email"), { target: { value: account.email } });
+  fireEvent.change(password, { target: { value: "good password" } });
+
+  for (let index = 0; index < toggles; index++) {
+    const toggle = screen.getByRole<HTMLButtonElement>("button", { name: index % 2 ? "Ascunde parola" : "Arată parola" });
+    expect(toggle.type).toBe("button");
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle);
+    expect(password.type).toBe(index % 2 ? "password" : "text");
+    expect(password.value).toBe("good password");
+    expect(screen.getByRole("button", { name: index % 2 ? "Arată parola" : "Ascunde parola" })).toBe(toggle);
+    expectNoAuthRequest();
+  }
+
+  fireEvent.click(submit);
+  const header = within(screen.getByRole("navigation", { name: "Cont" }));
+  expect(await header.findByText(account.displayName)).toBeTruthy();
+  expect(window.location.pathname).toBe("/");
+  const calls = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/api/auth/login"));
+  expect(calls).toHaveLength(1);
+  expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ email: account.email, password: "good password", rememberMe: false });
+});
+
+it("keeps registration passwords hidden without a visibility toggle", async () => {
+  window.history.replaceState(null, "", "/register");
+  render(<App />);
+  expect(screen.getByLabelText<HTMLInputElement>("Parolă").type).toBe("password");
+  expect(screen.queryByRole("button", { name: /Arată parola|Ascunde parola/ })).toBeNull();
+  await screen.findByRole("link", { name: "Cont nou" });
+});
+
 it("shows an invalid credentials error on the direct login page", async () => {
   window.history.replaceState(null, "", "/login");
   render(<App />);
@@ -235,7 +275,7 @@ function expectFieldError(field: HTMLElement, message: string) {
   const error = screen.getByText(message);
   expect(field.getAttribute("aria-invalid")).toBe("true");
   expect(field.getAttribute("aria-describedby")?.split(" ")).toContain(error.id);
-  expect(field.nextElementSibling).toBe(error);
+  expect(field.closest(".auth-field")).toBe(error.parentElement);
   expect(error.getAttribute("aria-live")).toBe("polite");
 }
 

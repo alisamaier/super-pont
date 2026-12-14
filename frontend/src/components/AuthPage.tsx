@@ -4,7 +4,7 @@ import {
   type InputHTMLAttributes,
   type MouseEvent,
 } from "react";
-import { CircleUserRound } from "lucide-react";
+import { CircleUserRound, Eye, EyeOff } from "lucide-react";
 import { displayNameError, passwordError, normalizeEmail } from "../lib/accountValidation";
 import {
   authErrorMessage,
@@ -38,29 +38,46 @@ function AuthField({
   label,
   error,
   hint,
+  passwordToggle = false,
   ...inputProps
 }: InputHTMLAttributes<HTMLInputElement> & {
   name: string;
   label: string;
   error?: string;
   hint?: string;
+  passwordToggle?: boolean;
 }) {
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const id = `auth-${name}`;
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
   const description = error ? errorId : hint ? hintId : undefined;
+  const input = (
+    <input
+      {...inputProps}
+      type={passwordToggle && passwordVisible ? "text" : inputProps.type}
+      id={id}
+      name={name}
+      required
+      aria-invalid={error ? true : undefined}
+      aria-describedby={description}
+    />
+  );
 
   return (
     <div className="auth-field">
       <label htmlFor={id}>{label}</label>
-      <input
-        {...inputProps}
-        id={id}
-        name={name}
-        required
-        aria-invalid={error ? true : undefined}
-        aria-describedby={description}
-      />
+      {passwordToggle ? (
+        <div className="password-input">
+          {input}
+          <button type="button" className="icon-button"
+            aria-label={passwordVisible ? "Ascunde parola" : "Arată parola"}
+            aria-pressed={passwordVisible}
+            onClick={() => setPasswordVisible(visible => !visible)}>
+            {passwordVisible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+          </button>
+        </div>
+      ) : input}
       <p id={errorId} className="auth-field-error" aria-live="polite">{error}</p>
       {!error && hint && <small id={hintId}>{hint}</small>}
     </div>
@@ -172,6 +189,7 @@ export function AuthPage({
                 name="password"
                 label="Parolă"
                 type="password"
+                passwordToggle={!registering}
                 autoComplete={registering ? "new-password" : "current-password"}
                 hint={registering ? "Cel puțin 8 caractere." : undefined}
                 error={fieldErrors.password}
